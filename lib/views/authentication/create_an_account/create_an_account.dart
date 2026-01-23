@@ -1,7 +1,6 @@
 // create_an_account.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
 import 'package:right_routes/core/routes/all_routes.dart';
@@ -18,7 +17,6 @@ class CreateAnAccount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Get screen dimensions
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
 
@@ -32,16 +30,12 @@ class CreateAnAccount extends StatelessWidget {
             fit: BoxFit.cover,
           ),
         ),
-
         child: SafeArea(
           child: Column(
             children: [
               SizedBox(height: 40),
-
-              /// ================= Sticky Logo ================
               Center(child: _buildLogo()),
               SizedBox(height: 20),
-
               Expanded(
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 20),
@@ -50,7 +44,6 @@ class CreateAnAccount extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        /// Main Title
                         Text(
                           'Create an account to continue',
                           style: TextStyle(
@@ -61,13 +54,10 @@ class CreateAnAccount extends StatelessWidget {
                             height: 1.12,
                           ),
                         ),
-
                         SizedBox(height: 18),
-
-                        /// Subtitle
                         Text(
                           'Creating an account gives you full functionality, '
-                          'access to your route history, account settings and subscription status.',
+                              'access to your route history, account settings and subscription status.',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 18,
@@ -76,22 +66,13 @@ class CreateAnAccount extends StatelessWidget {
                             height: 1.44,
                           ),
                         ),
-
                         SizedBox(height: 17),
-
-                        /// Email Display
                         _buildEmailDisplay(),
                         SizedBox(height: 32),
-
-                        /// Password Field
                         _buildPasswordField(screenWidth),
-
-                        /// progress bar
                         _buildProgressBar(),
-
-                        /// Password Rules
                         Obx(
-                          () => Column(
+                              () => Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               _ruleTile(
@@ -106,9 +87,7 @@ class CreateAnAccount extends StatelessWidget {
                             ],
                           ),
                         ),
-
                         SizedBox(height: 18),
-
                         Row(
                           children: [
                             CustomToggleSwitchAdvanced(
@@ -116,15 +95,13 @@ class CreateAnAccount extends StatelessWidget {
                               width: 51,
                               value: troggleController.isEnabled,
                               onChanged: (val) {
-                                print('Toggle: $val');
+                                controller.useTouchId.value = val;
+                                print('Touch ID Toggle: $val');
                               },
-                              activeSvgPath:
-                                  'assets/icons/Check-orange.svg', // SVG path
-                              svgColor: AppColors.orange, // Icon color
-                              activeColor: Color(0xFFFF8C42), // Track color
-                              inactiveColor: Colors.white.withOpacity(
-                                0.3,
-                              ), // OFF color
+                              activeSvgPath: 'assets/icons/Check-orange.svg',
+                              svgColor: AppColors.orange,
+                              activeColor: Color(0xFFFF8C42),
+                              inactiveColor: Colors.white.withOpacity(0.3),
                             ),
                             SizedBox(width: 7),
                             Text(
@@ -138,70 +115,12 @@ class CreateAnAccount extends StatelessWidget {
                             ),
                           ],
                         ),
-
-                        //
-                        // /// Touch ID Switch
-                        //   Obx(
-                        //         () => Row(
-                        //       crossAxisAlignment: CrossAxisAlignment.center,
-                        //       children: [
-                        //         // Switch with clean thumb (no icon needed based on images)
-                        //         Transform.scale(
-                        //           scaleX: 0.87,
-                        //           scaleY: 0.77,
-                        //           child: Switch(
-                        //             padding: EdgeInsets.only(left: -6),
-                        //             value: controller.useTouchId.value,
-                        //
-                        //             // Colors matching your images
-                        //             activeThumbColor: AppColors.white,      // Orange thumb when ON
-                        //             activeTrackColor: AppColors.orange,  // Light orange track
-                        //             inactiveThumbColor: Colors.white,         // White thumb when OFF
-                        //             inactiveTrackColor: Colors.white.withOpacity(0.3),    // Light white track
-                        //
-                        //             // No thumbIcon needed - images show clean thumb
-                        //             // If you want icon, uncomment below:
-                        //
-                        //             thumbIcon: WidgetStateProperty.resolveWith<Icon?>((states) {
-                        //               if (states.contains(WidgetState.selected)) {
-                        //                 return ;
-                        //               }
-                        //               return null;
-                        //             }),
-                        //
-                        //
-                        //             onChanged: (v) => controller.useTouchId.value = v,
-                        //           ),
-                        //         ),
-                        //         SizedBox(width: 5),
-                        //
-                        //         Text(
-                        //           "Use touch ID",
-                        //           style: TextStyle(
-                        //             color: Colors.white,
-                        //             fontSize: 14,
-                        //             fontFamily: 'Lato',
-                        //             fontWeight: FontWeight.w500,
-                        //           ),
-                        //         ),
-                        //       ],
-                        //     ),
-                        //   ),
                         SizedBox(height: 21),
-
-                        /// Terms Checkbox
                         Obx(() => _buildTermsCheckbox()),
-
                         SizedBox(height: 12),
-
-                        /// Privacy Checkbox
                         Obx(() => _buildPrivacyCheckbox()),
-
                         SizedBox(height: 28),
-
-                        /// Continue Button
                         Obx(() => _buildContinueButton()),
-
                         SizedBox(height: 80),
                       ],
                     ),
@@ -215,7 +134,6 @@ class CreateAnAccount extends StatelessWidget {
     );
   }
 
-  /// ================= Logo ======================
   Widget _buildLogo() {
     return Container(
       width: 225,
@@ -229,7 +147,6 @@ class CreateAnAccount extends StatelessWidget {
     );
   }
 
-  /// ================= Dynamic Progress Bar ======================
   Widget _buildProgressBar() {
     return Obx(() {
       final progress = controller.strengthProgress.value;
@@ -265,9 +182,7 @@ class CreateAnAccount extends StatelessWidget {
                 ),
               ),
             ),
-
             SizedBox(width: 12),
-
             SizedBox(
               width: 60,
               child: AnimatedDefaultTextStyle(
@@ -287,7 +202,6 @@ class CreateAnAccount extends StatelessWidget {
     });
   }
 
-  /// ================= Email Display ======================
   Widget _buildEmailDisplay() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -305,7 +219,7 @@ class CreateAnAccount extends StatelessWidget {
         Row(
           children: [
             Obx(
-              () => Text(
+                  () => Text(
                 controller.email.value,
                 style: TextStyle(
                   color: Colors.white,
@@ -318,21 +232,18 @@ class CreateAnAccount extends StatelessWidget {
             ),
             SizedBox(width: 8),
             GestureDetector(
-              onTap: controller.editEmail,
-              child: GestureDetector(
-                onTap: () {
-                  Get.toNamed(AppRoutes.enterEmailScreen);
-                },
-                child: Text(
-                  'edit',
-                  style: TextStyle(
-                    color: AppColors.editEmailColor,
-                    fontSize: 18,
-                    height: 1.44,
-                    fontFamily: 'Lato',
-                    fontWeight: FontWeight.w500,
-                    decorationColor: AppColors.purple,
-                  ),
+              onTap: () {
+                Get.toNamed(AppRoutes.enterEmailScreen);
+              },
+              child: Text(
+                'edit',
+                style: TextStyle(
+                  color: AppColors.editEmailColor,
+                  fontSize: 18,
+                  height: 1.44,
+                  fontFamily: 'Lato',
+                  fontWeight: FontWeight.w500,
+                  decorationColor: AppColors.purple,
                 ),
               ),
             ),
@@ -342,10 +253,9 @@ class CreateAnAccount extends StatelessWidget {
     );
   }
 
-  /// ================= Password Field ======================
   Widget _buildPasswordField(double screenWidth) {
     return Obx(
-      () => Container(
+          () => Container(
         width: 388,
         height: 48,
         decoration: ShapeDecoration(
@@ -362,7 +272,6 @@ class CreateAnAccount extends StatelessWidget {
                 controller: controller.passwordController,
                 obscureText: controller.isPasswordHidden.value,
                 onChanged: (v) => controller.password.value = v,
-                // 🔥 Cursor style here
                 cursorColor: Colors.white,
                 cursorWidth: 2,
                 cursorHeight: 20,
@@ -403,7 +312,6 @@ class CreateAnAccount extends StatelessWidget {
     );
   }
 
-  /// ================= Rule Tile its for circle check  ============================
   Widget _ruleTile(bool active, String text) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -421,11 +329,11 @@ class CreateAnAccount extends StatelessWidget {
           ),
           child: active
               ? Icon(
-                  Icons.check,
-                  color: Colors.white,
-                  size: 12,
-                  fontWeight: FontWeight.bold,
-                )
+            Icons.check,
+            color: Colors.white,
+            size: 12,
+            fontWeight: FontWeight.bold,
+          )
               : null,
         ),
         SizedBox(width: 7),
@@ -444,14 +352,13 @@ class CreateAnAccount extends StatelessWidget {
     );
   }
 
-  /// ================= Terms Checkbox =====================
   Widget _buildTermsCheckbox() {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildCustomCheckbox(
           controller.agreeTerms.value,
-          () => controller.agreeTerms.value = !controller.agreeTerms.value,
+              () => controller.agreeTerms.value = !controller.agreeTerms.value,
         ),
         SizedBox(width: 7),
         Expanded(
@@ -491,7 +398,6 @@ class CreateAnAccount extends StatelessWidget {
     );
   }
 
-  /// ================= Privacy Checkbox =====================
   Widget _buildPrivacyCheckbox() {
     return Container(
       width: double.infinity,
@@ -500,8 +406,7 @@ class CreateAnAccount extends StatelessWidget {
         children: [
           _buildCustomCheckbox(
             controller.agreePrivacy.value,
-            () =>
-                controller.agreePrivacy.value = !controller.agreePrivacy.value,
+                () => controller.agreePrivacy.value = !controller.agreePrivacy.value,
           ),
           SizedBox(width: 7),
           Expanded(
@@ -530,7 +435,7 @@ class CreateAnAccount extends StatelessWidget {
                   ),
                   TextSpan(
                     text:
-                        ", and understand the nature of my consent to the collection, use and/or disclosure of my personal data and the consequences of such consent.",
+                    ", and understand the nature of my consent to the collection, use and/or disclosure of my personal data and the consequences of such consent.",
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 16,
@@ -547,8 +452,6 @@ class CreateAnAccount extends StatelessWidget {
     );
   }
 
-  /// ================= Custom Checkbox =====================
-  /// ================= Custom Checkbox with SVG Icon =====================
   Widget _buildCustomCheckbox(bool value, VoidCallback onTap) {
     return GestureDetector(
       onTap: onTap,
@@ -566,23 +469,25 @@ class CreateAnAccount extends StatelessWidget {
         ),
         child: value
             ? SvgPicture.asset(
-                "assets/icons/Check-Box-orange.svg",
-                width: 12,
-                height: 12,
-              )
+          "assets/icons/Check-Box-orange.svg",
+          width: 12,
+          height: 12,
+        )
             : null,
       ),
     );
   }
 
-  /// ================= Continue Button =====================
+  /// ✅ Updated Button - API call করবে
   Widget _buildContinueButton() {
     final isEnabled = controller.isFormValid;
 
     return GestureDetector(
-      onTap: () {
-        Get.toNamed(AppRoutes.individualTeam);
-      },
+      onTap: isEnabled && !controller.isLoading.value
+          ? () {
+        controller.createAccount(); // 🔥 API call
+      }
+          : null,
       child: Container(
         width: 393,
         height: 55,
@@ -590,11 +495,16 @@ class CreateAnAccount extends StatelessWidget {
           gradient: isEnabled
               ? LinearGradient(colors: [Color(0xffF58842), Color(0xffF58842)])
               : null,
-          color: isEnabled ? null : AppColors.orange,
+          color: isEnabled ? null : AppColors.orange.withOpacity(0.5),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Center(
-          child: Text(
+          child: controller.isLoading.value
+              ? CircularProgressIndicator(
+            color: Colors.white,
+            strokeWidth: 2.5,
+          )
+              : Text(
             'AGREE & CONTINUE',
             style: TextStyle(
               color: Colors.white,
@@ -610,3 +520,55 @@ class CreateAnAccount extends StatelessWidget {
     );
   }
 }
+//```
+//
+//**Location:** `lib/views/authentication/create_an_account/create_an_account.dart`
+//
+//---
+//
+//## **📁 File Structure:**
+//```
+//lib/
+//├── services/
+//│   └── auth_service.dart
+//│
+//└── views/
+//└── authentication/
+//├── enter_email_screen/
+//│   ├── check_email_api_service.dart
+//│   ├── enter_email_controller.dart
+//│   └── enter_email_screen.dart
+//│
+//└── create_an_account/
+//├── register_api_service.dart       ✅ NEW
+//├── create_password_controller.dart  ✅ UPDATED
+//└── create_an_account.dart          ✅ UPDATED
+//```
+//
+//---
+//
+//## **🔄 Complete Flow:**
+//```
+//1. User enters email in EnterEmailScreen
+//↓
+//2. Check Email API call
+//↓
+//3. Get Response: { email_token, EMAIL, action: "REGISTER" }
+//↓
+//4. Save to AuthService (email_token, email)
+//↓
+//5. Navigate to CreateAnAccount with arguments
+//↓
+//6. CreateAnAccount gets email & token from arguments
+//↓
+//7. User creates password
+//↓
+//8. User clicks "AGREE & CONTINUE"
+//↓
+//9. Register API call with email, password, email_token
+//↓
+//10. Get Response: { access_token, refresh_token, user }
+//↓
+//11. Save to AuthService (all user data + tokens)
+//↓
+//12. Navigate to Individual/Team screen

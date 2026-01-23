@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:right_routes/core/routes/all_routes.dart';
 import 'package:right_routes/global_widgets/button_reusable_short_width.dart';
+import '../../../global_widgets/custom_navbar.dart';
 import '../../../utils/assets_manager.dart';
-import '../../global_widgets/custom_navbar.dart';
-import '../../utils/colors.dart';
+import '../../../utils/colors.dart';
+import 'change_email_controller.dart';
 
 class ChangeEmail extends StatelessWidget {
   ChangeEmail({super.key});
@@ -75,7 +76,7 @@ class ChangeEmail extends StatelessWidget {
                         height: 1.44,
                       ),
                     ),
-                    SizedBox(height:15 ),
+                    SizedBox(height: 15),
 
                     Text(
                       'Current Right Route account email:',
@@ -87,8 +88,12 @@ class ChangeEmail extends StatelessWidget {
                         height: 1.40,
                       ),
                     ),
-                    Text(
-                      'tanvirhasancr@gmail.com',
+
+                    // 🔥 Dynamic email from AuthService
+                    Obx(() => Text(
+                      emailController.currentEmail.value.isEmpty
+                          ? 'Loading...'
+                          : emailController.currentEmail.value,
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 20,
@@ -96,17 +101,24 @@ class ChangeEmail extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                         height: 1.40,
                       ),
-                    ),
+                    )),
+
                     SizedBox(height: 30),
 
-                    Center(child: emailInputField(ChangeEmailController())),
+                    Center(child: emailInputField(emailController)),
                     SizedBox(height: 20),
 
-                    ButtonReusable(
-                      onPressed: () => Get.toNamed(AppRoutes.emailSaved),
-                      text: 'SAVE & CONTINUE',
+                    // 🔥 Button with loading state
+                    Obx(() => ButtonReusable(
+                      onPressed: emailController.isLoading.value
+                          ? null
+                          : () => emailController.changeEmail(),
+                      text: emailController.isLoading.value
+                          ? 'SAVING...'
+                          : 'SAVE & CONTINUE',
                       width: 500,
-                    ),
+                    )),
+
                     SizedBox(height: 20),
                     ButtonReusable(
                       onPressed: () => Get.toNamed(AppRoutes.accountScreen),
@@ -127,16 +139,7 @@ class ChangeEmail extends StatelessWidget {
   }
 }
 
-class ChangeEmailController extends GetxController {
-  final TextEditingController emailController = TextEditingController();
-
-  @override
-  void onClose() {
-    emailController.dispose();
-    super.onClose();
-  }
-}
-
+// 🔥 Email Input Field Widget
 Widget emailInputField(ChangeEmailController controller) {
   return Container(
     height: 57,

@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:right_routes/core/routes/all_routes.dart';
 import 'package:right_routes/global_widgets/custom_navbar.dart';
 import 'package:right_routes/utils/colors.dart';
+import '../../../core/constants/services/auth_service.dart';
 import '../../../utils/assets_manager.dart';
 import '../../authentication/enter_email_for_delete/enter_email_for_delete.dart';
 import '../../authentication/login_account/login_account.dart';
@@ -493,12 +494,127 @@ class AccountScreen extends StatelessWidget {
             Get.toNamed(AppRoutes.subscriberAgreement);
           },
         ),
+
+        //==========================  logout section  ===========================
         RRRightArrowTile(
           title: "Log out",
           onTap: () {
-            // Perform log out action
-            // Get.toNamed(AppRoutes.enterEmailScreen);
-            Get.to(EnterEmailForDelete());
+            Get.dialog(
+              Dialog(
+                backgroundColor: Colors.transparent,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Color(0xFFB71C1C),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.notifications,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                            Spacer(),
+                            TextButton(
+                              onPressed: () {
+                                Get.back(); // Close dialog
+                              },
+                              style: TextButton.styleFrom(
+                                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                minimumSize: Size(0, 0),
+                              ),
+                              child: Text(
+                                'CANCEL',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Message content
+                      Container(
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // NOTE: text
+                            RichText(
+                              text: TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: 'NOTE: ',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: 'Are you sure you want to logout?',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.normal,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+
+                            SizedBox(height: 16),
+
+                            // Logout button
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton(
+                                onPressed: () async {
+                                  Get.back(); // Close dialog
+
+                                  await AuthService.logout();
+                                  Get.offAllNamed(AppRoutes.enterEmailScreen);
+
+                                  Get.snackbar(
+                                    'Logged Out',
+                                    'You have been logged out successfully',
+                                    backgroundColor: Colors.green,
+                                    colorText: Colors.white,
+                                  );
+                                },
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: Color(0xFFB71C1C),
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                                child: Text(
+                                  'LOGOUT',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
           },
         ),
         RRRightArrowTile(

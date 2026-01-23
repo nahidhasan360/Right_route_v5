@@ -3,19 +3,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:pin_code_fields/pin_code_fields.dart';
-import 'package:right_routes/core/routes/all_routes.dart';
-
-import '../../../utils/assets_manager.dart';
-import '../../../utils/colors.dart';
+import '../../../../utils/assets_manager.dart';
+import '../../../../utils/colors.dart';
 import 'OtpVerificationController.dart';
 
+/// ═══════════════════════════════════════════════════════════
+/// OtpVerificationScreenlogin - Updated with API Integration
+/// ═══════════════════════════════════════════════════════════
 class OtpVerificationScreenlogin extends StatelessWidget {
   OtpVerificationScreenlogin({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Simple Get.put - no tags, no binding needed
-    // final controller = Get.put(OtpVerificationController());
     final controller = Get.find<OtpVerificationScreenLoginController>();
 
     ScreenUtil.init(context);
@@ -68,12 +67,14 @@ class OtpVerificationScreenlogin extends StatelessWidget {
                     ),
 
                     SizedBox(height: 21),
+
+                    /// SUBTITLE WITH EMAIL
                     Text.rich(
                       TextSpan(
                         children: [
                           TextSpan(
                             text:
-                                "We'll need you to verify your email address. We've sent a 6-digit code to ",
+                            "We'll need you to verify your email address. We've sent a 6-digit code to ",
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 18,
@@ -91,10 +92,9 @@ class OtpVerificationScreenlogin extends StatelessWidget {
                               height: 1.44,
                             ),
                           ),
-
                           TextSpan(
                             text:
-                                ' The code expires in 15 minutes. Please enter it below.',
+                            ' The code expires in 15 minutes. Please enter it below.',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 18,
@@ -115,11 +115,9 @@ class OtpVerificationScreenlogin extends StatelessWidget {
                       appContext: context,
                       controller: controller.otpController,
                       animationType: AnimationType.fade,
-
                       keyboardType: TextInputType.number,
                       obscureText: false,
                       cursorColor: Colors.black,
-
                       pinTheme: PinTheme(
                         shape: PinCodeFieldShape.box,
                         borderRadius: BorderRadius.circular(5),
@@ -134,39 +132,49 @@ class OtpVerificationScreenlogin extends StatelessWidget {
                       ),
                       enableActiveFill: true,
                       onChanged: controller.onOtpChanged,
-                      // onCompleted: (value) {
-                      //   controller.verifyOtp();
-                      // },
+                      onCompleted: (value) {
+                        // Auto verify when 6 digits entered
+                        controller.verifyOtp();
+                      },
                     ),
 
                     SizedBox(height: 18),
 
-                    /// CONTINUE BUTTON
-                    GestureDetector(
-                      onTap: () {
-                        
-                        Get.toNamed(AppRoutes.weLoggedYou);
-                        // controller.verifyOtp();
-                      },
-
-                      child: Container(
-                        width: double.infinity,
-                        height: 55,
-                        decoration: BoxDecoration(
-                          color: AppColors.orange,
-                          borderRadius: BorderRadius.circular(10.r),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          'CONTINUE',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
+                    /// CONTINUE BUTTON - ✅ NOW CALLS VERIFY API
+                    Obx(
+                          () => GestureDetector(
+                        onTap: controller.isLoading.value
+                            ? null
+                            : () {
+                          // ✅ Call verify OTP API
+                          controller.verifyOtp();
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          height: 55,
+                          decoration: BoxDecoration(
+                            color: controller.isLoading.value
+                                ? AppColors.orange.withOpacity(0.5)
+                                : AppColors.orange,
+                            borderRadius: BorderRadius.circular(10.r),
+                          ),
+                          alignment: Alignment.center,
+                          child: controller.isLoading.value
+                              ? CircularProgressIndicator(
                             color: Colors.white,
-                            fontSize: 24,
-                            fontFamily: 'League Gothic',
-                            fontWeight: FontWeight.w400,
-                            height: 1.17,
-                            letterSpacing: 2,
+                            strokeWidth: 2.5,
+                          )
+                              : Text(
+                            'CONTINUE',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 24,
+                              fontFamily: 'League Gothic',
+                              fontWeight: FontWeight.w400,
+                              height: 1.17,
+                              letterSpacing: 2,
+                            ),
                           ),
                         ),
                       ),
@@ -174,6 +182,7 @@ class OtpVerificationScreenlogin extends StatelessWidget {
 
                     SizedBox(height: 29),
 
+                    /// CANCEL BUTTON
                     GestureDetector(
                       onTap: () {
                         Get.back();
@@ -200,39 +209,50 @@ class OtpVerificationScreenlogin extends StatelessWidget {
                         ),
                       ),
                     ),
+
                     SizedBox(height: 53),
 
-                    RichText(
-                      text: TextSpan(
-                        children: [
-                          TextSpan(
-                            text:
-                                "Didn't receive the mail? Check your spam folder or ",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontFamily: 'Lato',
-                              fontWeight: FontWeight.w500,
-                              height: 1.38,
+                    /// RESEND OTP
+                    Obx(
+                          () => RichText(
+                        text: TextSpan(
+                          children: [
+                            TextSpan(
+                              text:
+                              "Didn't receive the mail? Check your spam folder or ",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                                fontFamily: 'Lato',
+                                fontWeight: FontWeight.w500,
+                                height: 1.38,
+                              ),
                             ),
-                          ),
-                          TextSpan(
-                            text: "Resend",
-                            style: TextStyle(
-                              color: AppColors.purple,
-                              fontSize: 16,
-                              fontFamily: 'Lato',
-                              fontWeight: FontWeight.w500,
-                              height: 1.38,
+                            TextSpan(
+                              text: controller.isLoading.value
+                                  ? "Sending..."
+                                  : "Resend",
+                              style: TextStyle(
+                                color: controller.isLoading.value
+                                    ? AppColors.purple.withOpacity(0.5)
+                                    : AppColors.purple,
+                                fontSize: 16,
+                                fontFamily: 'Lato',
+                                fontWeight: FontWeight.w500,
+                                height: 1.38,
+                              ),
+                              recognizer: TapGestureRecognizer()
+                                ..onTap = controller.isLoading.value
+                                    ? null
+                                    : () {
+                                  controller.resendOtp();
+                                },
                             ),
-                            recognizer: TapGestureRecognizer()
-                              ..onTap = () {
-                                controller.resendOtp();
-                              },
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
+
                     SizedBox(height: 40),
                   ],
                 ),

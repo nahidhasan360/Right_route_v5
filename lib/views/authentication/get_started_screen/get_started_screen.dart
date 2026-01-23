@@ -146,20 +146,25 @@ class GetStartedScreen extends StatelessWidget {
                                 ),
                                 recognizer: TapGestureRecognizer()
                                   ..onTap = () {
-                                    Get.to(() => ReusableEnterEmailScreen(
-                                      title: 'Enter your email to continue',
-                                      subtitle: 'Log in to your Route Route account. If you don’t have one, you will be prompted to create one.',
-                                      buttonText: 'CONTINUE',
-                                      onContinue: () {
-                                        Get.toNamed(AppRoutes.loginAccount);
-                                      },
-                                      onEmailSubmitted: (email) {
-                                        Get.find<LoginController>().setEmail(email);
-                                        print("Saved email for login: $email");
-                                      },
+                                    Get.to(() =>
 
-                                    ),
-                                      binding: LoginBinding(),
+                                        Get.toNamed(AppRoutes.loginAccount),
+
+
+                                    //     ReusableEnterEmailScreen(
+                                    //   title: 'Enter your email to continue',
+                                    //   subtitle: 'Log in to your Route Route account. If you don’t have one, you will be prompted to create one.',
+                                    //   buttonText: 'CONTINUE',
+                                    //   onContinue: () {
+                                    //     Get.toNamed(AppRoutes.loginAccount);
+                                    //   },
+                                    //   onEmailSubmitted: (email) {
+                                    //     Get.find<LoginController>().setEmail(email);
+                                    //     print("Saved email for login: $email");
+                                    //   },
+                                    //
+                                    // ),
+                                    //   binding: LoginBinding(),
 
 
                                     );

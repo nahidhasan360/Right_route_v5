@@ -4,7 +4,8 @@ import 'package:right_routes/core/routes/all_routes.dart';
 import 'package:right_routes/global_widgets/button_reusable_short_width.dart';
 import 'package:right_routes/global_widgets/custom_navbar.dart';
 import 'package:right_routes/utils/colors.dart';
-import '../../../utils/assets_manager.dart';
+import '../../../../utils/assets_manager.dart';
+import 'change_password_service.dart';
 
 
 class ChangePassword extends StatelessWidget {
@@ -105,11 +106,17 @@ class ChangePassword extends StatelessWidget {
 
                       SizedBox(height: 28),
 
-                      ButtonReusable(
-                        onPressed: () => Get.toNamed(AppRoutes.passwordSaved),
-                        text: 'SAVE & CONTINUE',
+                      // 🔥 Updated Button with API Integration
+                      Obx(() => ButtonReusable(
+                        onPressed: changePassController.isLoading.value
+                            ? null
+                            : () => changePassController.changePassword(),
+                        text: changePassController.isLoading.value
+                            ? 'SAVING...'
+                            : 'SAVE & CONTINUE',
                         width: double.infinity,
-                      ),
+                      )),
+
                       SizedBox(height: 20),
                       ButtonReusable(
                         onPressed: () => Get.back(),
@@ -293,11 +300,13 @@ class ChangePassword extends StatelessWidget {
   }
 }
 
+// 🔥 Updated Controller with API Integration
 class ChangePasswordController extends GetxController {
   final TextEditingController changeEditing = TextEditingController();
   var password = ''.obs;
   var isPasswordValid = false.obs;
   final RxBool isPasswordHidden = true.obs;
+  final RxBool isLoading = false.obs; // 👈 Loading state added
 
   // Password validation flags
   var isSixChars = false.obs;
@@ -383,6 +392,85 @@ class ChangePasswordController extends GetxController {
       strengthProgress.value = 0.0;
       strengthColor.value = AppColors.medGray;
       strengthLabel.value = '';
+    }
+  }
+
+  // 🔥 NEW: Change Password Function with API Integration
+  Future<void> changePassword() async {
+    // Validation
+    String newPassword = password.value.trim();
+
+    print('\n🔍 PASSWORD VALIDATION CHECK');
+    print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
+    if (newPassword.isEmpty) {
+      print('❌ Password is empty');
+      Get.snackbar(
+        'Error',
+        'Please enter a password',
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+        snackPosition: SnackPosition.BOTTOM,
+      );
+      return;
+    }
+
+    if (!isPasswordValid.value) {
+      print('❌ Password does not meet requirements');
+      Get.snackbar(
+        'Error',
+        'Password must meet all requirements',
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+        snackPosition: SnackPosition.BOTTOM,
+      );
+      return;
+    }
+
+    print('✅ Password validation passed');
+    print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
+
+    // Start loading
+    isLoading.value = true;
+    print('⏳ Loading started...\n');
+
+    // 🔥 Call API
+    final result = await ChangePasswordService.changePassword(newPassword);
+
+    // Stop loading
+    isLoading.value = false;
+    print('⏳ Loading stopped\n');
+
+    // Check result
+    if (result['success']) {
+      // ✅ Success
+      print('🎉 Password change successful!');
+
+      Get.snackbar(
+        'Success',
+        result['message'],
+        backgroundColor: Colors.green,
+        colorText: Colors.white,
+        snackPosition: SnackPosition.BOTTOM,
+        duration: Duration(seconds: 2),
+      );
+
+      // Navigate to success screen
+      await Future.delayed(Duration(milliseconds: 500));
+      Get.toNamed(AppRoutes.passwordSaved);
+
+    } else {
+      // ❌ Error
+      print('💥 Password change failed!');
+
+      Get.snackbar(
+        'Error',
+        result['message'],
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+        snackPosition: SnackPosition.BOTTOM,
+        duration: Duration(seconds: 3),
+      );
     }
   }
 }

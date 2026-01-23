@@ -16,7 +16,7 @@ class _CustomNavbarState extends State<CustomNavbar> {
   Widget build(BuildContext context) {
     final controller = Get.put(NavController(), permanent: true);
 
-    // ✅ Update navbar on every build
+    //Update navbar on every build
     WidgetsBinding.instance.addPostFrameCallback((_) {
       controller.updateFromCurrentRoute();
     });

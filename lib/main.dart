@@ -2,23 +2,60 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
+import 'core/constants/services/auth_service.dart';
 import 'core/routes/all_routes.dart';
 
-void main() {
-  // 🔥 TRANSPARENT STATUS BAR WITH WHITE ICONS
+Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,        // Transparent status bar
-      statusBarIconBrightness: Brightness.light, // Android white icons
-      statusBarBrightness: Brightness.dark,      // iOS white icons
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      statusBarBrightness: Brightness.dark,
     ),
   );
 
-  runApp(const MyApp());
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await AuthService.init();
+
+  bool isLoggedIn = AuthService.isLoggedIn();
+  String? token = await AuthService.getAccessToken();
+  String? userEmail = AuthService.getUserEmail();
+
+  print('');
+  print('═══════════════════════════════════════════════════');
+  print('🚀 APP STARTING');
+  print('═══════════════════════════════════════════════════');
+  print('📊 Login Status: $isLoggedIn');
+  print('🔑 Has Access Token: ${token != null}');
+  print('📧 User Email: ${userEmail ?? "No email"}');
+  print('═══════════════════════════════════════════════════');
+
+  // 🔥 Decide initial route based on authentication status
+  String initialRoute;
+
+  if (isLoggedIn && token != null && token.isNotEmpty) {
+    //  User has valid token - Auto login to Home
+    print('✅ Valid token found - Auto login to Home');
+    print('🏠 Navigating to: ${AppRoutes.homeNewRoutes}');
+    initialRoute = AppRoutes.homeNewRoutes;
+  } else {
+    // ❌ No valid token - Go to login
+    print('❌ No valid token - Going to login');
+    print('🔐 Navigating to: ${AppRoutes.enterEmailScreen}');
+    initialRoute = AppRoutes.splashScreen;
+  }
+
+  print('═══════════════════════════════════════════════════');
+  print('');
+
+  runApp(MyApp(initialRoute: initialRoute));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final String initialRoute;
+
+  const MyApp({super.key, required this.initialRoute});
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +78,7 @@ class MyApp extends StatelessWidget {
               ),
             ),
           ),
-          initialRoute: AppRoutes.splashScreen,
+          initialRoute: initialRoute,
           navigatorKey: Get.key,
           getPages: AppRoutes.routes,
         );
@@ -49,70 +86,3 @@ class MyApp extends StatelessWidget {
     );
   }
 }
-
-
-
-
-// import 'package:device_preview/device_preview.dart';
-// import 'package:flutter/foundation.dart'; // For kDebugMode
-// import 'package:flutter/material.dart';
-// import 'package:flutter/services.dart';
-// import 'package:flutter_screenutil/flutter_screenutil.dart';
-// import 'package:get/get.dart';
-// import 'core/routes/all_routes.dart';
-//
-// void main() {
-//   // 🔥 TRANSPARENT STATUS BAR WITH WHITE ICONS
-//   SystemChrome.setSystemUIOverlayStyle(
-//     const SystemUiOverlayStyle(
-//       statusBarColor: Colors.transparent,
-//       statusBarIconBrightness: Brightness.light,
-//       statusBarBrightness: Brightness.dark,
-//     ),
-//   );
-//
-//   runApp(
-//     DevicePreview(
-//       enabled: kDebugMode, // Only enable in debug mode
-//       builder: (context) => const MyApp(),
-//     ),
-//   );
-// }
-//
-// class MyApp extends StatelessWidget {
-//   const MyApp({super.key});
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return ScreenUtilInit(
-//       designSize: const Size(440, 956),
-//       minTextAdapt: true,
-//       splitScreenMode: true,
-//       builder: (context, child) {
-//         return GetMaterialApp(
-//           title: 'Right Routes',
-//           debugShowCheckedModeBanner: false,
-//
-//           // 🔥 Device Preview Configuration
-//           locale: DevicePreview.locale(context),
-//           builder: DevicePreview.appBuilder,
-//
-//           theme: ThemeData(
-//             useMaterial3: true,
-//             colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-//             appBarTheme: const AppBarTheme(
-//               systemOverlayStyle: SystemUiOverlayStyle(
-//                 statusBarColor: Colors.transparent,
-//                 statusBarIconBrightness: Brightness.light,
-//                 statusBarBrightness: Brightness.dark,
-//               ),
-//             ),
-//           ),
-//           initialRoute: AppRoutes.splashScreen,
-//           navigatorKey: Get.key,
-//           getPages: AppRoutes.routes,
-//         );
-//       },
-//     );
-//   }
-// }

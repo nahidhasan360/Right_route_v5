@@ -6,12 +6,11 @@ import 'package:right_routes/views/authentication/login_account/reusable_enter_e
 import '../../../global_widget/custom_troggle_button.dart';
 import '../../../utils/assets_manager.dart';
 import 'package:get/get.dart';
-import 'package:flutter/services.dart';
 import 'login-controller.dart';
 
-// ============================================================================
-// SCREEN
-// ============================================================================
+/// ═══════════════════════════════════════════════════════════
+/// LoginAccount - Screen with Updated Controller Integration
+/// ═══════════════════════════════════════════════════════════
 class LoginAccount extends StatelessWidget {
   LoginAccount({super.key});
 
@@ -82,41 +81,41 @@ class LoginAccount extends StatelessWidget {
                       ),
                     ),
 
-                    /// EMAIL
-                    /// EMAIL - ডাইনামিক + edit অপশন
+                    /// EMAIL DISPLAY + EDIT BUTTON
                     Obx(() {
                       final String email = controller.userEmail.value.trim();
-
-                      final String displayEmail = email.isEmpty
-                          ? 'Your email...'
-                          : email;
+                      final String displayEmail =
+                      email.isEmpty ? 'Your email...' : email;
 
                       return Row(
                         children: [
-                          Text(
-                            displayEmail,
-                            style: TextStyle(
-                              color: AppColors.white,
-                              fontSize: 18,
-                              fontFamily: 'Lato',
-                              fontWeight: FontWeight.bold,
-                              height: 1.44,
+                          Flexible(
+                            child: Text(
+                              displayEmail,
+                              style: TextStyle(
+                                color: AppColors.white,
+                                fontSize: 18,
+                                fontFamily: 'Lato',
+                                fontWeight: FontWeight.bold,
+                                height: 1.44,
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           SizedBox(width: 4),
                           GestureDetector(
                             onTap: () {
                               Get.to(
-                                () => ReusableEnterEmailScreen(
+                                    () => ReusableEnterEmailScreen(
                                   title: 'Enter your email to continue',
-                                  subtitle: 'Log in to your Route Route account. If you don’t have one, you will be prompted to create one.',
+                                  subtitle:
+                                  "Log in to your Route Route account. If you don't have one, you will be prompted to create one.",
                                   buttonText: 'CONTINUE',
                                   onContinue: () {
                                     Get.back();
                                   },
-
                                   onEmailSubmitted: (newEmail) {
-                                    controller.setEmail(newEmail); //
+                                    controller.setEmail(newEmail);
                                   },
                                 ),
                               );
@@ -163,9 +162,16 @@ class LoginAccount extends StatelessWidget {
                         children: [
                           Expanded(
                             child: Obx(
-                              () => TextField(
+                                  () => TextField(
+                                controller: controller.passwordController,
                                 obscureText: controller.hidePassword.value,
                                 style: TextStyle(color: Colors.white),
+                                onSubmitted: (_) {
+                                  // ✅ Submit on Enter key
+                                  if (!controller.isLoading.value) {
+                                    controller.login();
+                                  }
+                                },
                                 decoration: InputDecoration(
                                   border: InputBorder.none,
                                   hintText: 'password',
@@ -181,7 +187,7 @@ class LoginAccount extends StatelessWidget {
                             ),
                           ),
                           Obx(
-                            () => IconButton(
+                                () => IconButton(
                               icon: Icon(
                                 controller.hidePassword.value
                                     ? Icons.visibility_off
@@ -197,30 +203,39 @@ class LoginAccount extends StatelessWidget {
 
                     SizedBox(height: 24),
 
-                    /// ============ LOGIN BUTTON + FINGERPRINT ================
+                    /// LOGIN BUTTON + FINGERPRINT
                     Row(
                       children: [
                         Expanded(
-                          child: GestureDetector(
-                            onTap: () {
-                              Get.toNamed(AppRoutes.homeNewRoutes);
-                            },
-                            child: Container(
-                              height: 50,
-                              decoration: BoxDecoration(
-                                color: AppColors.orange,
-                                borderRadius: BorderRadius.circular(10.r),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  'LOG IN',
-                                  style: TextStyle(
+                          child: Obx(
+                                () => GestureDetector(
+                              onTap: controller.isLoading.value
+                                  ? null
+                                  : () => controller.login(),
+                              child: Container(
+                                height: 50,
+                                decoration: BoxDecoration(
+                                  color: controller.isLoading.value
+                                      ? AppColors.orange.withOpacity(0.5)
+                                      : AppColors.orange,
+                                  borderRadius: BorderRadius.circular(10.r),
+                                ),
+                                child: Center(
+                                  child: controller.isLoading.value
+                                      ? CircularProgressIndicator(
                                     color: Colors.white,
-                                    fontSize: 24,
-                                    fontFamily: "League Gothic",
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.17,
-                                    letterSpacing: 2,
+                                    strokeWidth: 2.5,
+                                  )
+                                      : Text(
+                                    'LOG IN',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 24,
+                                      fontFamily: "League Gothic",
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.17,
+                                      letterSpacing: 2,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -229,21 +244,25 @@ class LoginAccount extends StatelessWidget {
                         ),
                         SizedBox(width: 10),
 
-                        /// ✅ FINGERPRINT BUTTON - FULLY FUNCTIONAL WITH ANIMATIONS
+                        /// FINGERPRINT BUTTON
                         Obx(
-                          () => GestureDetector(
-                            onTap: () async {
+                              () => GestureDetector(
+                            onTap: controller.isLoading.value ||
+                                controller.availableBiometrics.isEmpty
+                                ? null
+                                : () async {
                               print('\n👆 Fingerprint button pressed!');
-                              // Trigger biometric authentication
-                              await controller.authenticateWithBiometrics();
+                              await controller
+                                  .authenticateWithBiometrics();
                             },
                             child: AnimatedContainer(
                               duration: Duration(milliseconds: 150),
                               height: 50,
                               width: 55,
                               decoration: BoxDecoration(
-                                color: controller.availableBiometrics.isEmpty
-                                    ? AppColors.orange
+                                color: controller.isLoading.value ||
+                                    controller.availableBiometrics.isEmpty
+                                    ? AppColors.orange.withOpacity(0.5)
                                     : AppColors.orange,
                                 borderRadius: BorderRadius.circular(50),
                               ),
@@ -262,20 +281,24 @@ class LoginAccount extends StatelessWidget {
 
                     SizedBox(height: 15),
 
-                    /// ✅ TOUCH ID SWITCH
+                    /// TOUCH ID SWITCH
                     Row(
                       children: [
-                        CustomToggleSwitchAdvanced(
-                          height: 24,
-                          width: 51,
-                          value: loginTroggleController.isEnabled,
-                          onChanged: (val) {
-                            controller.toggleTouchID(val);
-                          },
-                          activeSvgPath: 'assets/icons/Check-orange.svg',
-                          svgColor: AppColors.orange,
-                          activeColor: AppColors.orange,
-                          inactiveColor: Colors.white.withOpacity(0.3),
+                        Obx(
+                              () => CustomToggleSwitchAdvanced(
+                            height: 24,
+                            width: 51,
+                            value: controller.isTouchIDEnabled.value
+                                ? loginTroggleController.isEnabled
+                                : RxBool(false),
+                            onChanged: (val) {
+                              controller.toggleTouchID(val);
+                            },
+                            activeSvgPath: 'assets/icons/Check-orange.svg',
+                            svgColor: AppColors.orange,
+                            activeColor: AppColors.orange,
+                            inactiveColor: Colors.white.withOpacity(0.3),
+                          ),
                         ),
                         SizedBox(width: 7),
                         Text(
@@ -292,21 +315,52 @@ class LoginAccount extends StatelessWidget {
 
                     SizedBox(height: 45),
 
-                    /// TROUBLE LOGGING IN
-                    GestureDetector(
-                      onTap: () {
-                        Get.toNamed(AppRoutes.otpVerificationScreenlogin);
-                      },
-                      child: Text(
-                        'Having trouble logging in? Send a one time code.',
-                        style: TextStyle(
-                          color: const Color(0xFF9DACF5),
-                          fontSize: 16,
-                          fontFamily: 'Lato',
-                          fontWeight: FontWeight.w500,
-                          height: 1.38,
+                    /// TROUBLE LOGGING IN - OTP SEND
+                    Obx(
+                          () => GestureDetector(
+                        onTap: controller.isSendingOtp.value ||
+                            controller.isLoading.value
+                            ? null
+                            : () async {
+                          await controller.sendOtpAndNavigate();
+                        },
+                        child: controller.isSendingOtp.value
+                            ? Row(
+                          children: [
+                            SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Color(0xFF9DACF5),
+                                ),
+                              ),
+                            ),
+                            SizedBox(width: 10),
+                            Text(
+                              'Sending OTP...',
+                              style: TextStyle(
+                                color: const Color(0xFF9DACF5),
+                                fontSize: 16,
+                                fontFamily: 'Lato',
+                                fontWeight: FontWeight.w500,
+                                height: 1.38,
+                              ),
+                            ),
+                          ],
+                        )
+                            : Text(
+                          'Having trouble logging in? Send a one time code.',
+                          style: TextStyle(
+                            color: const Color(0xFF9DACF5),
+                            fontSize: 16,
+                            fontFamily: 'Lato',
+                            fontWeight: FontWeight.w500,
+                            height: 1.38,
+                          ),
+                          textAlign: TextAlign.start,
                         ),
-                        textAlign: TextAlign.start,
                       ),
                     ),
 

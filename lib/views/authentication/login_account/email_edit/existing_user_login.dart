@@ -2,7 +2,6 @@
 // import 'package:flutter_screenutil/flutter_screenutil.dart';
 // import 'package:right_routes/core/routes/all_routes.dart';
 // import 'package:right_routes/utils/colors.dart';
-// import '../../../../global_widget/custom_troggle_button.dart';
 // import '../../../../utils/assets_manager.dart';
 // import 'package:get/get.dart';
 // import 'package:local_auth/local_auth.dart';
