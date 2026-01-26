@@ -129,7 +129,10 @@ class HomeNewRoutes extends StatelessWidget {
           ),
         ),
       ),
-      bottomNavigationBar: CustomNavbar(),
+      bottomNavigationBar: SafeArea(
+        child: CustomNavbar(),
+      ),
+
     );
   }
 }

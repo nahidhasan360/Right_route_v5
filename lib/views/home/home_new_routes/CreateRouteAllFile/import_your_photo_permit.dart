@@ -589,7 +589,10 @@ class _ImportYourPhotoPermitState extends State<ImportYourPhotoPermit> {
           ),
         ),
       ),
-      bottomNavigationBar: CustomNavbar(),
+      bottomNavigationBar: SafeArea(
+        child: CustomNavbar(),
+      ),
+
     );
   }
 }

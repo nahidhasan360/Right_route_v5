@@ -158,7 +158,7 @@ class GetStartedScreen extends StatelessWidget {
                                     //   onContinue: () {
                                     //     Get.toNamed(AppRoutes.loginAccount);
                                     //   },
-                                    //   onEmailSubmitted: (email) {
+                                    //   onEmailSubmitted: (ema*il) {
                                     //     Get.find<LoginController>().setEmail(email);
                                     //     print("Saved email for login: $email");
                                     //   },
