@@ -5,7 +5,7 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.9.2
+  sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -18,45 +18,34 @@ dependencies:
   cupertino_icons: ^1.0.8
   pin_code_fields: ^8.0.1
   image_picker: ^1.0.7
-  ## touch id
   local_auth: ^2.3.0
 
-  # Map Packages
-  maplibre_gl:
+  # Voice & Speech
   speech_to_text: ^7.3.0
-    # for voice
   google_speech: ^3.0.0
   avatar_glow: ^3.0.1
-
-  # Map voice guidance
   flutter_tts: ^4.2.0
+  maplibre_gl: ^0.25.0
 
   # Location & GPS
   geolocator: ^11.0.0
   permission_handler: ^11.3.0
-
-  # Optional (for better location handling)
   location: ^5.0.3
 
-  file_picker:
+  # File Handling (UPDATED to fix warnings)
+  file_picker: ^8.0.0
   csv: ^6.0.0
-
-
-  shared_preferences: ^2.2.2
-  flutter_secure_storage: ^9.0.0
-
-
-
-
   path_provider: ^2.1.5
+
+  # Maps
   geocoding: ^2.1.1
-  flutter_polyline_points:
+  # CAUTION: Add versions here to avoid breaking changes
+  flutter_polyline_points: ^2.0.0
   latlong2: ^0.9.0
-  http: ^1.1.2
-  flutter_map:
-
-
-
+  #  flutter_map: ^6.0.0 # Match this with your latlong2 version
+  # Networking & Storage
+  http: ^1.6.0
+  flutter_secure_storage: ^10.0.0
 
 
 dev_dependencies:
@@ -90,4 +79,3 @@ flutter:
       fonts:
         - asset: assets/fonts/BebasNeue-Regular.ttf
           weight: 400
-

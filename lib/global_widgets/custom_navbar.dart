@@ -1,4 +1,3 @@
-// custom_navbar.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
@@ -16,7 +15,7 @@ class _CustomNavbarState extends State<CustomNavbar> {
   Widget build(BuildContext context) {
     final controller = Get.put(NavController(), permanent: true);
 
-    //Update navbar on every build
+    // Update navbar on every build
     WidgetsBinding.instance.addPostFrameCallback((_) {
       controller.updateFromCurrentRoute();
     });
@@ -25,7 +24,7 @@ class _CustomNavbarState extends State<CustomNavbar> {
       id: 'navbar',
       builder: (controller) {
         return Container(
-          height: 65,
+          height: 65, // Fixed height causing the issue
           width: double.infinity,
           decoration: BoxDecoration(
             color: const Color(0xFF5A5A5A),
@@ -85,30 +84,36 @@ class _CustomNavbarState extends State<CustomNavbar> {
         Get.offAllNamed(route);
       },
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            SvgPicture.asset(
-              svgIcon,
-              width: 26,
-              height: 26,
-              colorFilter: ColorFilter.mode(
-                isSelected ? Color(0xFFFF8742) : Colors.white,
-                BlendMode.srcIn,
+        // FIX 1: Reduced vertical padding from 8 to 5 to prevent overflow
+        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        color: Colors.transparent, // Ensures tap area works on empty space
+        child: FittedBox( // FIX 2: Added FittedBox to scale down content if needed
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SvgPicture.asset(
+                svgIcon,
+                width: 26,
+                height: 26,
+                colorFilter: ColorFilter.mode(
+                  isSelected ? Color(0xFFFF8742) : Colors.white,
+                  BlendMode.srcIn,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                color: isSelected ? Color(0xFFFF8742) : Colors.white,
-              ),
-            )
-          ],
+              // FIX 3: Reduced space from 4 to 2
+              const SizedBox(height: 2),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                  color: isSelected ? Color(0xFFFF8742) : Colors.white,
+                ),
+              )
+            ],
+          ),
         ),
       ),
     );

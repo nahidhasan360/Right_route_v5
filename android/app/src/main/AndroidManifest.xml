@@ -27,7 +27,6 @@
 
 
 
-
     <application
         android:label="right_routes"
         android:name="${applicationName}"

@@ -3,7 +3,10 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
+import 'package:geocoding/geocoding.dart';
 import 'dart:math' as math;
+import 'dart:convert';
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
@@ -11,6 +14,8 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:right_routes/core/routes/all_routes.dart';
 import 'package:right_routes/global_widgets/custom_navbar.dart';
 import 'dart:ui' as ui;
+import 'package:http/http.dart' as http;
+
 import 'package:right_routes/utils/colors.dart';
 
 class DriveRouteMap extends StatefulWidget {
@@ -34,138 +39,63 @@ class _DriveRouteMapState extends State<DriveRouteMap>
 
   Symbol? _vehicleSymbol;
   Line? _routeLine;
-  List<Symbol> _poiSymbols = [];
+  List<Symbol> _waypointSymbols = [];
 
-  bool _isTracking = false; // ✅ Start with tracking OFF so route stays visible
+  bool _isTracking = true;
+  bool _isAddPinMode = false;
+  int _selectedPinIndex = -1;
+  bool _iconsLoaded = false;
+
+  // ✅ Double tap detection
+  DateTime? _lastTapTime;
+  int? _lastTappedIndex;
 
   FlutterTts _flutterTts = FlutterTts();
 
   late AnimationController _rotationController;
-  late Animation<double> _rotationAnimation;
 
-  // ✅ DEFAULT WAYPOINTS (will be replaced if data received)
-  List<Map<String, dynamic>> _routeWaypoints = [
-    {'lat': 23.8103, 'lng': 90.4125, 'instruction': 'Starting point'},
-    {'lat': 23.8150, 'lng': 90.4180, 'instruction': 'Continue straight'},
-    {'lat': 23.8200, 'lng': 90.4250, 'instruction': 'Destination reached'},
-  ];
+  // ✅ Waypoint data from previous screen
+  List<LatLng> _waypointPositions = [];
+  List<String> _waypointNames = [];
+  String _routeName = 'My Route';
+  String _distance = '0.0 miles';
 
-  // ✅ Route metadata
-  String _routeName = 'Default Route';
-  String _totalDistance = '0.0 miles';
-
-  final List<Map<String, dynamic>> _pointsOfInterest = [
-    {
-      'name': 'Gas Station',
-      'lat': 23.8110,
-      'lng': 90.4130,
-      'color': Colors.red,
-    },
-    {'name': 'Rest Area', 'lat': 23.8135, 'lng': 90.4165, 'color': Colors.blue},
-    {
-      'name': 'Truck Stop',
-      'lat': 23.8160,
-      'lng': 90.4195,
-      'color': Colors.orange,
-    },
-    {
-      'name': 'Restaurant',
-      'lat': 23.8175,
-      'lng': 90.4210,
-      'color': Colors.green,
-    },
-    {
-      'name': 'Weighing Station',
-      'lat': 23.8190,
-      'lng': 90.4235,
-      'color': Colors.purple,
-    },
-    {
-      'name': 'Port of Entry',
-      'lat': 23.8195,
-      'lng': 90.4245,
-      'color': Colors.teal,
-    },
-  ];
+  // Icon names
+  static const String _orangePinIcon = 'orange-pin';
+  static const String _redPinIcon = 'red-pin';
 
   @override
   void initState() {
     super.initState();
-
-    // ✅ RECEIVE ROUTE DATA FIRST
-    _receiveRouteData();
-
     _rotationController = AnimationController(
       duration: Duration(milliseconds: 500),
       vsync: this,
     );
-    _rotationAnimation = Tween<double>(begin: 0, end: 0).animate(
-      CurvedAnimation(parent: _rotationController, curve: Curves.easeInOut),
-    );
+    _initFromArguments();
     _initTTS();
     _requestPermission();
   }
 
-  // ========== ✅ NEW: RECEIVE ROUTE DATA FROM CONFIRM ROUTE ==========
-  void _receiveRouteData() {
-    try {
-      final args = Get.arguments;
-
-      if (args != null && args is Map) {
-        print('');
-        print('═══════════════════════════════════════════════════');
-        print('📥 DRIVE ROUTE: RECEIVING DATA FROM CONFIRM ROUTE');
-        print('═══════════════════════════════════════════════════');
-
-        // ✅ Get waypoints
-        if (args['routeWaypoints'] != null) {
-          List<dynamic> receivedWaypoints = args['routeWaypoints'];
-          _routeWaypoints = receivedWaypoints.map((wp) {
-            return {
-              'lat': wp['lat'] as double,
-              'lng': wp['lng'] as double,
-              'instruction': wp['instruction'] as String,
-            };
-          }).toList();
-
-          print('✅ Received ${_routeWaypoints.length} waypoints:');
-          for (int i = 0; i < _routeWaypoints.length; i++) {
-            print('   ${i + 1}. ${_routeWaypoints[i]['instruction']}');
-            print('      → ${_routeWaypoints[i]['lat']}, ${_routeWaypoints[i]['lng']}');
-          }
-        }
-
-        // ✅ Get route name
-        if (args['routeName'] != null) {
-          _routeName = args['routeName'] as String;
-          print('✅ Route Name: $_routeName');
-        }
-
-        // ✅ Get distance
-        if (args['totalDistance'] != null) {
-          _totalDistance = args['totalDistance'] as String;
-          print('✅ Total Distance: $_totalDistance');
-        }
-
-        // ✅ Set initial vehicle position to first waypoint
-        if (_routeWaypoints.isNotEmpty) {
-          setState(() {
-            _vehicleLat = _routeWaypoints[0]['lat'];
-            _vehicleLng = _routeWaypoints[0]['lng'];
-            _previousLat = _vehicleLat;
-            _previousLng = _vehicleLng;
-          });
-          print('✅ Vehicle starting position: $_vehicleLat, $_vehicleLng');
-        }
-
-        print('═══════════════════════════════════════════════════');
-      } else {
-        print('⚠️ No arguments received, using default route');
-        print('   Default waypoints: ${_routeWaypoints.length}');
+  void _initFromArguments() {
+    final args = Get.arguments;
+    if (args != null && args is Map) {
+      if (args['routePoints'] != null) {
+        _waypointPositions = List<LatLng>.from(args['routePoints']);
       }
-    } catch (e) {
-      print('❌ Error receiving route data: $e');
-      print('⚠️ Falling back to default route');
+      if (args['routeName'] != null) {
+        _routeName = args['routeName'];
+      }
+    }
+
+    // Initialize waypoint names
+    for (int i = 0; i < _waypointPositions.length; i++) {
+      _waypointNames.add('Waypoint ${i + 1}');
+    }
+
+    // Set initial vehicle position
+    if (_waypointPositions.isNotEmpty) {
+      _vehicleLat = _waypointPositions[0].latitude;
+      _vehicleLng = _waypointPositions[0].longitude;
     }
   }
 
@@ -183,36 +113,26 @@ class _DriveRouteMapState extends State<DriveRouteMap>
   double _calculateBearing(double lat1, double lon1, double lat2, double lon2) {
     final dLon = (lon2 - lon1) * math.pi / 180;
     final y = math.sin(dLon) * math.cos(lat2 * math.pi / 180);
-    final x =
-        math.cos(lat1 * math.pi / 180) * math.sin(lat2 * math.pi / 180) -
-            math.sin(lat1 * math.pi / 180) *
-                math.cos(lat2 * math.pi / 180) *
-                math.cos(dLon);
+    final x = math.cos(lat1 * math.pi / 180) * math.sin(lat2 * math.pi / 180) -
+        math.sin(lat1 * math.pi / 180) * math.cos(lat2 * math.pi / 180) * math.cos(dLon);
     final bearing = math.atan2(y, x) * 180 / math.pi;
     return (bearing + 360) % 360;
   }
 
   void _updateBearing(double newBearing) {
     double diff = newBearing - _vehicleBearing;
-    if (diff > 180)
-      diff -= 360;
-    else if (diff < -180)
-      diff += 360;
+    if (diff > 180) diff -= 360;
+    else if (diff < -180) diff += 360;
     _targetBearing = _vehicleBearing + diff;
-    _rotationAnimation =
-        Tween<double>(begin: _vehicleBearing, end: _targetBearing).animate(
-          CurvedAnimation(parent: _rotationController, curve: Curves.easeInOut),
-        );
     _rotationController.forward(from: 0);
     setState(() => _vehicleBearing = _targetBearing);
   }
 
-  // ✅ Load and Resize to Medium Size
+  // ✅ Load Truck Image
   Future<Uint8List> _loadCarImage() async {
     final ByteData data = await rootBundle.load('assets/images/truck_icon.png');
     final Uint8List bytes = data.buffer.asUint8List();
 
-    // ✅ Resize to medium size (200x300)
     final ui.Codec codec = await ui.instantiateImageCodec(
       bytes,
       targetWidth: 200,
@@ -226,6 +146,40 @@ class _DriveRouteMapState extends State<DriveRouteMap>
       format: ui.ImageByteFormat.png,
     );
     return resizedData!.buffer.asUint8List();
+  }
+
+  // ✅ Create custom pin icon (matching SVG style)
+  Future<Uint8List> _createPinIcon(Color color, double w, double h) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+
+    final cx = w / 2;
+    final r = w * 0.4;
+    final top = 4.0;
+
+    // Shadow
+    Path shadowPath = Path()
+      ..addOval(Rect.fromCircle(center: Offset(cx + 2, top + r + 2), radius: r))
+      ..moveTo(cx + 2 - r * 0.5, top + r + r * 0.4 + 2)
+      ..lineTo(cx + 2, h - 3 + 2)
+      ..lineTo(cx + 2 + r * 0.5, top + r + r * 0.4 + 2)
+      ..close();
+    canvas.drawPath(shadowPath, Paint()
+      ..color = Colors.black26
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+
+    // Pin
+    Path pinPath = Path()
+      ..addOval(Rect.fromCircle(center: Offset(cx, top + r), radius: r))
+      ..moveTo(cx - r * 0.5, top + r + r * 0.4)
+      ..lineTo(cx, h - 3)
+      ..lineTo(cx + r * 0.5, top + r + r * 0.4)
+      ..close();
+    canvas.drawPath(pinPath, Paint()..color = color);
+
+    final img = await recorder.endRecording().toImage(w.toInt(), h.toInt());
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
   }
 
   Future<void> _requestPermission() async {
@@ -249,8 +203,6 @@ class _DriveRouteMapState extends State<DriveRouteMap>
         desiredAccuracy: LocationAccuracy.high,
       );
       double initialBearing = position.heading >= 0 ? position.heading : 0;
-
-      // ✅ Update vehicle position but DON'T move camera
       setState(() {
         _vehicleLat = position.latitude;
         _vehicleLng = position.longitude;
@@ -259,26 +211,12 @@ class _DriveRouteMapState extends State<DriveRouteMap>
         _previousLat = position.latitude;
         _previousLng = position.longitude;
       });
-
-      print('✅ Current GPS location: $_vehicleLat, $_vehicleLng');
-      print('✅ Route starts at: ${_routeWaypoints[0]['lat']}, ${_routeWaypoints[0]['lng']}');
-
-      // ✅ Update vehicle marker position (without moving camera)
-      if (_vehicleSymbol != null && _mapController != null) {
-        _mapController!.updateSymbol(
-          _vehicleSymbol!,
-          SymbolOptions(
-            geometry: LatLng(_vehicleLat, _vehicleLng),
-            iconRotate: _vehicleBearing,
-          ),
-        );
-      }
-
-      // ✅ DON'T move camera - keep route visible
-      // Camera will stay at initial route position
-
-      // ✅ Speak route name when navigation starts
-      _speak("Navigation started for $_routeName");
+      await Future.delayed(Duration(milliseconds: 500));
+      _mapController?.animateCamera(
+        CameraUpdate.newLatLngZoom(LatLng(_vehicleLat, _vehicleLng), 14.0),
+        duration: Duration(milliseconds: 1000),
+      );
+      _speak("Navigation started");
     } catch (e) {
       print('❌ Location error: $e');
     }
@@ -319,22 +257,20 @@ class _DriveRouteMapState extends State<DriveRouteMap>
       });
       _updateVehicleMarker();
 
-      // ✅ Check proximity to waypoints and speak instructions
-      for (var waypoint in _routeWaypoints) {
+      // Check waypoint proximity for TTS
+      for (int i = 0; i < _waypointPositions.length; i++) {
         double distance = Geolocator.distanceBetween(
           _vehicleLat,
           _vehicleLng,
-          waypoint['lat'],
-          waypoint['lng'],
+          _waypointPositions[i].latitude,
+          _waypointPositions[i].longitude,
         );
         if (distance < 50) {
-          print('📍 Near waypoint: ${waypoint['instruction']}');
-          _speak(waypoint['instruction']);
+          _speak("Approaching waypoint ${i + 1}");
           break;
         }
       }
 
-      // ✅ Only follow vehicle if tracking is ON
       if (_isTracking && _mapController != null) {
         _mapController!.animateCamera(
           CameraUpdate.newLatLng(LatLng(_vehicleLat, _vehicleLng)),
@@ -344,15 +280,27 @@ class _DriveRouteMapState extends State<DriveRouteMap>
     });
   }
 
-  void _updateVehicleMarker() {
-    if (_vehicleSymbol != null && _mapController != null) {
-      _mapController!.updateSymbol(
-        _vehicleSymbol!,
-        SymbolOptions(
-          geometry: LatLng(_vehicleLat, _vehicleLng),
-          iconRotate: _vehicleBearing,
-        ),
-      );
+  void _updateVehicleMarker() async {
+    if (_mapController == null) return;
+
+    if (_vehicleSymbol != null) {
+      try {
+        await _mapController!.updateSymbol(
+          _vehicleSymbol!,
+          SymbolOptions(
+            geometry: LatLng(_vehicleLat, _vehicleLng),
+            iconRotate: _vehicleBearing,
+          ),
+        );
+      } catch (e) {
+        // ✅ If update fails, recreate vehicle symbol
+        debugPrint('Vehicle update failed, recreating: $e');
+        _vehicleSymbol = null;
+        await _ensureVehicleSymbol();
+      }
+    } else {
+      // ✅ No vehicle symbol, create one
+      await _ensureVehicleSymbol();
     }
   }
 
@@ -371,57 +319,274 @@ class _DriveRouteMapState extends State<DriveRouteMap>
     );
   }
 
-  // ✅ NEW: Fit camera to show entire route
-  void _fitCameraToRoute() {
-    if (_mapController == null || _routeWaypoints.isEmpty) return;
+  // ═══════════════════════════════════════════════════════════
+  // ✅ DOUBLE TAP TO SELECT PIN
+  // ═══════════════════════════════════════════════════════════
+
+  void _onSymbolTapped(Symbol symbol) {
+    // Skip vehicle symbol
+    if (_vehicleSymbol != null && symbol.id == _vehicleSymbol!.id) return;
+
+    int? idx;
+    for (int i = 0; i < _waypointSymbols.length; i++) {
+      if (_waypointSymbols[i].id == symbol.id) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx == null) return;
+
+    final now = DateTime.now();
+    if (_lastTapTime != null && _lastTappedIndex == idx &&
+        now.difference(_lastTapTime!).inMilliseconds < 400) {
+      // ✅ Double tap detected
+      _togglePinSelection(idx);
+      _lastTapTime = null;
+      _lastTappedIndex = null;
+    } else {
+      _lastTapTime = now;
+      _lastTappedIndex = idx;
+    }
+  }
+
+  void _togglePinSelection(int idx) {
+    if (_selectedPinIndex == idx) {
+      // Deselect
+      setState(() => _selectedPinIndex = -1);
+      Get.snackbar('Deselected', 'Pin deselected',
+          backgroundColor: Colors.grey[700], colorText: Colors.white,
+          duration: Duration(seconds: 1));
+    } else {
+      // Select
+      setState(() => _selectedPinIndex = idx);
+      Get.snackbar('🔴 Pin ${idx + 1} Selected', 'Tap "Remove" to delete',
+          backgroundColor: Colors.red, colorText: Colors.white,
+          duration: Duration(seconds: 2));
+    }
+    // ✅ Update only waypoint symbols, vehicle preserved
+    _updateWaypointSymbols();
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // ✅ ADD PIN MODE
+  // ═══════════════════════════════════════════════════════════
+
+  void _toggleAddPinMode() {
+    setState(() {
+      _isAddPinMode = !_isAddPinMode;
+      if (_isAddPinMode) {
+        _selectedPinIndex = -1;
+        _updateWaypointSymbols();
+      }
+    });
+    Get.snackbar(
+      _isAddPinMode ? '✅ Add Pin Mode ON' : '❌ Add Pin Mode OFF',
+      _isAddPinMode ? 'Tap on map to add waypoint' : 'Disabled',
+      backgroundColor: _isAddPinMode ? Colors.green : Colors.grey[700],
+      colorText: Colors.white,
+      duration: Duration(seconds: 2),
+    );
+  }
+
+  Future<void> _onMapClick(LatLng point) async {
+    if (!_isAddPinMode) return;
+
+    // ✅ Disable add mode first
+    setState(() => _isAddPinMode = false);
+
+    String name = await _getAddress(point.latitude, point.longitude);
+    if (name.isEmpty) name = 'Waypoint ${_waypointPositions.length + 1}';
+
+    // ✅ Add new waypoint
+    _waypointPositions.add(point);
+    _waypointNames.add(name);
+
+    // ✅ Update in correct order: route first, then symbols
+    await _drawRoute();
+    await _updateWaypointSymbols();
+
+    setState(() {}); // Refresh UI
+
+    Get.snackbar('✅ Pin Added', name,
+        backgroundColor: AppColors.orange, colorText: Colors.white);
+  }
+
+  Future<String> _getAddress(double lat, double lng) async {
+    try {
+      final places = await placemarkFromCoordinates(lat, lng);
+      if (places.isNotEmpty) {
+        final p = places[0];
+        List<String> parts = [];
+        if (p.street?.isNotEmpty == true) parts.add(p.street!);
+        if (p.locality?.isNotEmpty == true) parts.add(p.locality!);
+        if (p.administrativeArea?.isNotEmpty == true) parts.add(p.administrativeArea!);
+        return parts.join(', ');
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // ✅ REMOVE SELECTED PIN
+  // ═══════════════════════════════════════════════════════════
+
+  Future<void> _removeSelectedPin() async {
+    if (_selectedPinIndex < 0) {
+      Get.snackbar('⚠️ No Pin Selected', 'Double-tap a pin first',
+          backgroundColor: Colors.orange, colorText: Colors.white);
+      return;
+    }
+
+    if (_waypointPositions.length <= 2) {
+      Get.snackbar('⚠️ Cannot Remove', 'Need at least 2 waypoints',
+          backgroundColor: Colors.orange, colorText: Colors.white);
+      return;
+    }
+
+    String name = _waypointNames[_selectedPinIndex];
+    int indexToRemove = _selectedPinIndex;
+
+    // ✅ Reset selection first
+    setState(() => _selectedPinIndex = -1);
+
+    // ✅ Remove waypoint data
+    _waypointPositions.removeAt(indexToRemove);
+    _waypointNames.removeAt(indexToRemove);
+
+    // ✅ Update in correct order
+    await _drawRoute();
+    await _updateWaypointSymbols();
+
+    setState(() {}); // Refresh UI
+
+    Get.snackbar('✅ Pin Removed', name,
+        backgroundColor: Colors.red, colorText: Colors.white);
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // ✅ UPDATE WAYPOINT SYMBOLS (PRESERVE VEHICLE)
+  // ═══════════════════════════════════════════════════════════
+
+  Future<void> _updateWaypointSymbols() async {
+    if (_mapController == null || !_iconsLoaded) return;
+
+    // ✅ Only remove waypoint symbols, NOT vehicle
+    for (var symbol in _waypointSymbols) {
+      try {
+        await _mapController!.removeSymbol(symbol);
+      } catch (e) {
+        debugPrint('Remove symbol error: $e');
+      }
+    }
+    _waypointSymbols.clear();
+
+    // Add updated waypoint symbols
+    for (int i = 0; i < _waypointPositions.length; i++) {
+      bool isSelected = (i == _selectedPinIndex);
+
+      try {
+        final symbol = await _mapController!.addSymbol(SymbolOptions(
+          geometry: _waypointPositions[i],
+          iconImage: isSelected ? _redPinIcon : _orangePinIcon,
+          iconSize: isSelected ? 1.1 : 0.9,
+          iconAnchor: 'bottom',
+          textField: '${i + 1}',
+          textColor: '#FFFFFF',
+          textSize: 11,
+          textOffset: Offset(0, -2.2),
+          textHaloColor: '#000000',
+          textHaloWidth: 1.5,
+        ));
+        _waypointSymbols.add(symbol);
+      } catch (e) {
+        debugPrint('Add symbol error: $e');
+      }
+    }
+
+    // ✅ Re-add vehicle symbol if it was lost
+    await _ensureVehicleSymbol();
+  }
+
+  // ✅ Ensure vehicle symbol exists
+  Future<void> _ensureVehicleSymbol() async {
+    if (_mapController == null) return;
+
+    // Check if vehicle symbol still exists, if not recreate it
+    if (_vehicleSymbol == null) {
+      try {
+        _vehicleSymbol = await _mapController!.addSymbol(
+          SymbolOptions(
+            geometry: LatLng(_vehicleLat, _vehicleLng),
+            iconImage: 'car-icon',
+            iconSize: 0.6,
+            iconRotate: _vehicleBearing,
+            iconAnchor: 'center',
+          ),
+        );
+      } catch (e) {
+        debugPrint('Vehicle symbol error: $e');
+      }
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // ✅ DRAW ROUTE LINE (PRESERVE SYMBOLS)
+  // ═══════════════════════════════════════════════════════════
+
+  Future<void> _drawRoute() async {
+    if (_mapController == null || _waypointPositions.length < 2) {
+      setState(() => _distance = '0.0 miles');
+      return;
+    }
+
+    // ✅ Only remove route line, NOT symbols
+    if (_routeLine != null) {
+      try {
+        await _mapController!.removeLine(_routeLine!);
+      } catch (e) {
+        debugPrint('Remove line error: $e');
+      }
+      _routeLine = null;
+    }
 
     try {
-      // Calculate bounds from route waypoints
-      double minLat = _routeWaypoints[0]['lat'];
-      double maxLat = _routeWaypoints[0]['lat'];
-      double minLng = _routeWaypoints[0]['lng'];
-      double maxLng = _routeWaypoints[0]['lng'];
+      final coords = _waypointPositions.map((p) => '${p.longitude},${p.latitude}').join(';');
+      final res = await http.get(Uri.parse(
+          'https://router.project-osrm.org/route/v1/driving/$coords?overview=full&geometries=geojson'
+      )).timeout(Duration(seconds: 12));
 
-      for (var wp in _routeWaypoints) {
-        double lat = wp['lat'];
-        double lng = wp['lng'];
+      if (res.statusCode == 200) {
+        final data = json.decode(res.body);
+        if (data['routes']?.isNotEmpty == true) {
+          final route = data['routes'][0];
+          final meters = (route['distance'] ?? 0).toDouble();
+          setState(() {
+            _distance = '${(meters * 0.000621371).toStringAsFixed(1)} miles';
+          });
 
-        if (lat < minLat) minLat = lat;
-        if (lat > maxLat) maxLat = lat;
-        if (lng < minLng) minLng = lng;
-        if (lng > maxLng) maxLng = lng;
+          final coordsList = route['geometry']['coordinates'] as List;
+          final line = coordsList.map<LatLng>((c) => LatLng(c[1], c[0])).toList();
+
+          _routeLine = await _mapController!.addLine(LineOptions(
+            geometry: line,
+            lineColor: '#FF6B35',
+            lineWidth: 6.0,
+            lineOpacity: 0.9,
+          ));
+          return;
+        }
       }
-
-      // Add padding (15%)
-      double latPadding = (maxLat - minLat) * 0.15;
-      double lngPadding = (maxLng - minLng) * 0.15;
-
-      if (latPadding < 0.01) latPadding = 0.01;
-      if (lngPadding < 0.01) lngPadding = 0.01;
-
-      print('📍 Route bounds:');
-      print('   Lat: $minLat to $maxLat');
-      print('   Lng: $minLng to $maxLng');
-
-      // Animate camera to fit route
-      _mapController!.animateCamera(
-        CameraUpdate.newLatLngBounds(
-          LatLngBounds(
-            southwest: LatLng(minLat - latPadding, minLng - lngPadding),
-            northeast: LatLng(maxLat + latPadding, maxLng + lngPadding),
-          ),
-          left: 50,
-          top: 50,
-          right: 50,
-          bottom: 100, // Extra bottom padding for buttons
-        ),
-        duration: Duration(milliseconds: 1500),
-      );
-
-      print('✅ Camera fitted to show entire route');
     } catch (e) {
-      print('❌ Error fitting camera: $e');
+      debugPrint('Route error: $e');
     }
+
+    // Fallback straight line
+    _routeLine = await _mapController!.addLine(LineOptions(
+      geometry: _waypointPositions,
+      lineColor: '#FF6B35',
+      lineWidth: 5.0,
+      lineOpacity: 0.8,
+    ));
   }
 
   @override
@@ -429,42 +594,43 @@ class _DriveRouteMapState extends State<DriveRouteMap>
     return Scaffold(
       body: Stack(
         children: [
+          // ═══════════════════════════════════════════════════════════
+          // MAP
+          // ═══════════════════════════════════════════════════════════
           MaplibreMap(
-            styleString: 'https://tiles.openfreemap.org/styles/liberty',
-            // ✅ Initial camera shows FIRST WAYPOINT (route start)
+            // ✅ MapTiler - High quality
+            styleString: 'https://api.maptiler.com/maps/streets-v2/style.json?key=dHNKoVs9jL46w6oUpFt3',
             initialCameraPosition: CameraPosition(
-              target: LatLng(
-                _routeWaypoints[0]['lat'],
-                _routeWaypoints[0]['lng'],
-              ),
-              zoom: 13.0, // ✅ Zoomed out to see more of route
+              target: _waypointPositions.isNotEmpty
+                  ? _waypointPositions[0]
+                  : LatLng(_vehicleLat, _vehicleLng),
+              zoom: 12.0,
             ),
             onMapCreated: (controller) async {
               _mapController = controller;
-              print('✅ Map created');
+              _mapController!.onSymbolTapped.add(_onSymbolTapped);
             },
             onStyleLoadedCallback: () async {
-              print('🗺️ Map style loaded, drawing route...');
+              // ✅ Load custom pin icons
+              final orangePin = await _createPinIcon(Color(0xFFFF6B35), 60, 75);
+              await _mapController?.addImage(_orangePinIcon, orangePin);
 
-              // ✅ Draw route line from received waypoints
-              List<LatLng> routePoints = _routeWaypoints
-                  .map((wp) => LatLng(wp['lat'], wp['lng']))
-                  .toList();
+              final redPin = await _createPinIcon(Colors.red, 72, 90);
+              await _mapController?.addImage(_redPinIcon, redPin);
 
-              _routeLine = await _mapController?.addLine(
-                LineOptions(
-                  geometry: routePoints,
-                  lineColor: '#FF6B35',
-                  lineWidth: 10.0,
-                  lineOpacity: 0.95,
-                ),
-              );
+              _iconsLoaded = true;
 
-              print('✅ Orange route line drawn with ${routePoints.length} points');
-
+              // Load truck icon
               final carImage = await _loadCarImage();
               await _mapController?.addImage('car-icon', carImage);
 
+              // Draw route
+              await _drawRoute();
+
+              // Add waypoint symbols
+              await _updateWaypointSymbols();
+
+              // Add vehicle symbol
               _vehicleSymbol = await _mapController?.addSymbol(
                 SymbolOptions(
                   geometry: LatLng(_vehicleLat, _vehicleLng),
@@ -474,34 +640,8 @@ class _DriveRouteMapState extends State<DriveRouteMap>
                   iconAnchor: 'center',
                 ),
               );
-
-              print('✅ Truck icon added');
-
-              // ✅ Add POI markers
-              for (var poi in _pointsOfInterest) {
-                final symbol = await _mapController?.addSymbol(
-                  SymbolOptions(
-                    geometry: LatLng(poi['lat'], poi['lng']),
-                    iconImage: 'marker-15',
-                    iconSize: 1.8,
-                    iconColor: _colorToHex(poi['color']),
-                    textField: poi['name'],
-                    textSize: 12.0,
-                    textOffset: Offset(0, -2),
-                    textColor: '#000000',
-                    textHaloColor: '#FFFFFF',
-                    textHaloWidth: 2.0,
-                  ),
-                );
-                if (symbol != null) _poiSymbols.add(symbol);
-              }
-
-              print('✅ ${_poiSymbols.length} POI markers added');
-
-              // ✅ Fit camera to show entire route
-              await Future.delayed(Duration(milliseconds: 500));
-              _fitCameraToRoute();
             },
+            onMapClick: (_, latLng) => _onMapClick(latLng),
             myLocationEnabled: false,
             myLocationTrackingMode: MyLocationTrackingMode.none,
             compassEnabled: false,
@@ -511,7 +651,9 @@ class _DriveRouteMapState extends State<DriveRouteMap>
             zoomGesturesEnabled: true,
           ),
 
-          // ✅ Tracking indicator (NO UI CHANGE)
+          // ═══════════════════════════════════════════════════════════
+          // ✅ TRACKING INDICATOR (TOP RIGHT) - SAME AS YOUR DESIGN
+          // ═══════════════════════════════════════════════════════════
           if (_isTracking)
             Positioned(
               top: 50,
@@ -549,38 +691,87 @@ class _DriveRouteMapState extends State<DriveRouteMap>
               ),
             ),
 
-          // ✅ OPTIONAL: Route info display (can be commented out if not needed)
+          // ═══════════════════════════════════════════════════════════
+          // ✅ ADD PIN MODE INDICATOR (TOP LEFT)
+          // ═══════════════════════════════════════════════════════════
+          if (_isAddPinMode)
+            Positioned(
+              top: 50,
+              left: 16,
+              child: Container(
+                padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+                decoration: BoxDecoration(
+                  color: Colors.green,
+                  borderRadius: BorderRadius.circular(5.r),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.2),
+                      blurRadius: 8,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.touch_app, color: Colors.white, size: 18),
+                    SizedBox(width: 6.w),
+                    Text(
+                      'Tap to add pin',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontFamily: 'Lato',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // ═══════════════════════════════════════════════════════════
+          // ✅ DISTANCE & ROUTE NAME (TOP CENTER)
+          // ═══════════════════════════════════════════════════════════
           Positioned(
-            top: 100,
+            top: 95,
             left: 16,
             right: 16,
             child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
                 color: Colors.black.withOpacity(0.7),
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: BorderRadius.circular(8),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    _routeName,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontFamily: 'Lato',
-                      fontWeight: FontWeight.w700,
+                  Expanded(
+                    child: Text(
+                      _routeName,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontFamily: 'Lato',
+                        fontWeight: FontWeight.w700,
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Distance: $_totalDistance | Waypoints: ${_routeWaypoints.length}',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 14,
-                      fontFamily: 'Lato',
-                      fontWeight: FontWeight.w500,
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.orange,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      _distance,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontFamily: 'Lato',
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -588,7 +779,9 @@ class _DriveRouteMapState extends State<DriveRouteMap>
             ),
           ),
 
-          // ✅ Bottom buttons (NO UI CHANGE)
+          // ═══════════════════════════════════════════════════════════
+          // ✅ BOTTOM BUTTONS - SAME DESIGN AS YOUR FILE
+          // ═══════════════════════════════════════════════════════════
           Positioned(
             bottom: 28,
             left: 12,
@@ -597,33 +790,30 @@ class _DriveRouteMapState extends State<DriveRouteMap>
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _btn('Back', () => Get.back()),
-                _btn('Download', () {
-                  Get.snackbar(
-                    'Download',
-                    'Route downloaded for offline use',
-                    backgroundColor: AppColors.darkGray,
-                    colorText: Colors.white,
-                    duration: Duration(seconds: 2),
-                  );
-                }),
+                _btn(
+                  _isAddPinMode ? 'Cancel' : 'Add Pin',
+                  _toggleAddPinMode,
+                  color: _isAddPinMode ? Colors.grey : Colors.green,
+                ),
+                _btn(
+                  'Remove',
+                  _removeSelectedPin,
+                  color: _selectedPinIndex >= 0 ? Colors.red : AppColors.orange,
+                ),
                 _btn('Recenter', _recenter),
-                _btn('Cancel', () {
-                  _flutterTts.stop();
-                  Get.toNamed(AppRoutes.homeNewRoutes);
-                }),
               ],
             ),
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        child: CustomNavbar(),
-      ),
-
+      bottomNavigationBar: CustomNavbar(),
     );
   }
 
-  Widget _btn(String text, VoidCallback onTap) {
+  // ═══════════════════════════════════════════════════════════
+  // ✅ BUTTON WIDGET - SAME STYLE AS YOUR DESIGN
+  // ═══════════════════════════════════════════════════════════
+  Widget _btn(String text, VoidCallback onTap, {Color? color}) {
     return Flexible(
       child: GestureDetector(
         onTap: onTap,
@@ -632,7 +822,7 @@ class _DriveRouteMapState extends State<DriveRouteMap>
           margin: EdgeInsets.symmetric(horizontal: 4),
           padding: EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: AppColors.orange,
+            color: color ?? AppColors.orange,
             borderRadius: BorderRadius.circular(5.r),
           ),
           child: Center(
@@ -657,14 +847,10 @@ class _DriveRouteMapState extends State<DriveRouteMap>
     );
   }
 
-  String _colorToHex(Color color) {
-    return '#${color.value.toRadixString(16).substring(2).toUpperCase()}';
+  @override
+  void dispose() {
+    _rotationController.dispose();
+    _flutterTts.stop();
+    super.dispose();
   }
-
-  // @override
-  // void dispose() {
-  //   _rotationController.dispose();
-  //   _flutterTts.stop();
-  //   super.dispose();
-  // }
 }

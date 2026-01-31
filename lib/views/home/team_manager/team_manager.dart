@@ -281,7 +281,8 @@ class TeamManagerController extends GetxController {
   void importUsers() async {
     try {
       FilePickerResult? result = await FilePicker.platform.pickFiles(
-        type: FileType.any,
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'png', 'jpg', 'jpeg'],
         allowMultiple: false,
       );
 

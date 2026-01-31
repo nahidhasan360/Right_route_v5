@@ -50,6 +50,10 @@
   <true/>
 </dict>
 
+<!-- map libre-->
+<key>NSLocationWhenInUseUsageDescription</key>
+<string>[Explain why the app needs the user's location]</string>
+
 
 
 

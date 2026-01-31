@@ -1,9 +1,10 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:right_routes/global_widgets/custom_navbar.dart';
 import 'package:right_routes/utils/assets_manager.dart';
 import 'package:right_routes/utils/colors.dart';
@@ -112,96 +113,40 @@ class EditConfirmStartYourRoute extends StatelessWidget {
                           ),
                         ),
 
-                        // MAP SECTION with flutter_map
+                        // MAP SECTION with MapLibre
                         SizedBox(
                           width: double.infinity,
                           height: 280,
                           child: Stack(
                             children: [
-                              // FlutterMap
-                              Obx(() => FlutterMap(
-                                mapController: controller.mapController,
-                                options: MapOptions(
-                                  initialCenter: controller.waypointPositions.isNotEmpty
-                                      ? controller.waypointPositions.first
-                                      : controller.currentLocation,
-                                  initialZoom: controller.currentZoom.value,
-                                  minZoom: 1,
-                                  maxZoom: 18,
-                                  onTap: (tapPosition, point) {
-                                    if (controller.isAddPinMode.value) {
-                                      controller.addPinAtLocation(point);
-                                    }
-                                  },
-                                  onPositionChanged: (position, hasGesture) {
-                                    if (hasGesture) {
-                                      controller.currentZoom.value = position.zoom!;
-                                    }
-                                  },
+                              // MapLibre Map
+                              Obx(() => controller.isLoading.value
+                                  ? Center(
+                                child: CircularProgressIndicator(
+                                  color: AppColors.orange,
                                 ),
-                                children: [
-                                  // Tile Layer (OpenStreetMap)
-                                  TileLayer(
-                                    urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                    userAgentPackageName: 'com.rightroutes.app',
-                                    maxZoom: 19,
-                                  ),
-
-                                  // Route Line
-                                  if (controller.routeGeometry.isNotEmpty)
-                                    PolylineLayer(
-                                      polylines: [
-                                        Polyline(
-                                          points: controller.routeGeometry,
-                                          color: const Color(0xFFFF6B35), // Orange
-                                          strokeWidth: 5.0,
-                                        ),
-                                      ],
-                                    ),
-
-                                  // Waypoint Markers
-                                  MarkerLayer(
-                                    markers: List.generate(
-                                      controller.waypointPositions.length,
-                                          (index) {
-                                        bool isSelected = controller.selectedPinIndex.value == index;
-                                        return Marker(
-                                          point: controller.waypointPositions[index],
-                                          width: isSelected ? 50 : 40,
-                                          height: isSelected ? 50 : 40,
-                                          child: GestureDetector( // ✅ CORRECT - 'child' parameter
-                                            onTap: () {
-                                              controller.selectWaypoint(index);
-                                            },
-                                            child: Stack(
-                                              alignment: Alignment.center,
-                                              children: [
-                                                Icon(
-                                                  Icons.location_on,
-                                                  size: isSelected ? 50 : 40,
-                                                  color: isSelected
-                                                      ? Colors.red // Selected: RED
-                                                      : const Color(0xFFFF6B35), // Normal: ORANGE
-                                                ),
-                                                Positioned(
-                                                  top: isSelected ? 8 : 6,
-                                                  child: Text(
-                                                    '${index + 1}',
-                                                    style: TextStyle(
-                                                      color: Colors.white,
-                                                      fontSize: isSelected ? 16 : 14,
-                                                      fontWeight: FontWeight.bold,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ],
+                              )
+                                  : MaplibreMap(
+                                // ✅ MapTiler - High quality maps
+                                styleString: 'https://api.maptiler.com/maps/streets-v2/style.json?key=dHNKoVs9jL46w6oUpFt3',
+                                initialCameraPosition: CameraPosition(
+                                  target: controller.currentLocation,
+                                  zoom: 11.0,
+                                ),
+                                onMapCreated: controller.onMapCreated,
+                                onStyleLoadedCallback: controller.onStyleLoaded,
+                                onCameraMove: controller.onCameraMove,
+                                onMapClick: (point, latLng) {
+                                  if (controller.isAddPinMode.value) {
+                                    controller.addPinAtLocation(latLng);
+                                  }
+                                },
+                                onMapLongClick: (point, latLng) => controller.onMapLongClick(latLng),
+                                gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+                                  Factory<OneSequenceGestureRecognizer>(() => EagerGestureRecognizer()),
+                                },
+                                myLocationEnabled: false,
+                                compassEnabled: true,
                               )),
 
                               // Zoom Controls
@@ -246,18 +191,6 @@ class EditConfirmStartYourRoute extends StatelessWidget {
                                 )
                                     : const SizedBox.shrink()),
                               ),
-
-                              // Loading Indicator
-                              Obx(() => controller.isLoading.value
-                                  ? Container(
-                                color: Colors.black26,
-                                child: const Center(
-                                  child: CircularProgressIndicator(
-                                    color: AppColors.orange,
-                                  ),
-                                ),
-                              )
-                                  : const SizedBox.shrink()),
                             ],
                           ),
                         ),
@@ -488,15 +421,13 @@ class EditConfirmStartYourRoute extends StatelessWidget {
     return Obx(() => GestureDetector(
       onTap: () {
         FocusScope.of(context).unfocus();
-        controller.deleteSelectedPin();
+        controller.removeSelectedPin();
       },
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 10.w),
         height: 24,
         decoration: BoxDecoration(
-          color: controller.selectedPinIndex.value >= 0
-              ? Colors.red
-              : AppColors.orange,
+          color: controller.selectedPinIndex.value >= 0 ? Colors.red : AppColors.orange,
           borderRadius: BorderRadius.circular(5),
         ),
         child: Row(
@@ -505,7 +436,7 @@ class EditConfirmStartYourRoute extends StatelessWidget {
             const Icon(Icons.delete_outline, color: Colors.white, size: 14),
             SizedBox(width: 4.w),
             const Text(
-              'Delete',
+              'Remove Pin',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -556,9 +487,7 @@ class EditConfirmStartYourRoute extends StatelessWidget {
         margin: const EdgeInsets.only(left: 30, right: 10, bottom: 3),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(5),
-          border: controller.selectedPinIndex.value == index
-              ? Border.all(color: Colors.red, width: 2)
-              : null,
+          border: controller.selectedPinIndex.value == index ? Border.all(color: Colors.red, width: 2) : null,
         ),
         child: Row(
           children: [
@@ -575,14 +504,11 @@ class EditConfirmStartYourRoute extends StatelessWidget {
                   controller: controller.waypointControllers[index],
                   onChanged: (v) => controller.updateWaypoint(index, v),
                   style: TextStyle(
-                    color: controller.selectedPinIndex.value == index
-                        ? Colors.red
-                        : Colors.white,
+                    color: controller.selectedPinIndex.value == index ? Colors.red : Colors.white,
                     fontSize: 16,
                     fontFamily: 'Lato',
-                    fontWeight: controller.selectedPinIndex.value == index
-                        ? FontWeight.w600
-                        : FontWeight.w400,
+                    fontWeight:
+                    controller.selectedPinIndex.value == index ? FontWeight.w600 : FontWeight.w400,
                   ),
                   cursorColor: AppColors.white,
                   textInputAction: TextInputAction.done,
@@ -701,27 +627,15 @@ void showConfirmRouteInfoDialog(BuildContext context) {
                         style: TextStyle(fontWeight: FontWeight.w800),
                       ),
                       const TextSpan(
-                        text: 'Tap a waypoint field below to select it (turns red on map).\n\n',
+                        text: 'Tap any waypoint in the list to select it (pin and field turn RED).\n\n',
                       ),
                       const TextSpan(
                         text: 'Deleting pins:\n',
                         style: TextStyle(fontWeight: FontWeight.w800),
                       ),
                       const TextSpan(
-                        text: 'Select a waypoint, then tap "Delete" button.\n\n',
+                        text: 'Select a pin, then tap "Delete" button (minimum 2 waypoints required).',
                       ),
-                      const TextSpan(
-                        text: 'Map controls:\n',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      const TextSpan(
-                        text: 'Drag to pan, pinch to zoom. Use +/- buttons for zoom.\n\n',
-                      ),
-                      const TextSpan(
-                        text: 'Next step:\n',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      const TextSpan(text: 'Click GO to start navigation.'),
                     ],
                   ),
                 ),
@@ -740,7 +654,7 @@ void showWaypointsInfoDialog(BuildContext context) {
     barrierDismissible: true,
     builder: (context) => Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 100),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 60),
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
@@ -753,7 +667,11 @@ void showWaypointsInfoDialog(BuildContext context) {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Icon(Icons.edit_location_alt, color: Colors.white, size: 24),
+                SvgPicture.asset(
+                  "assets/icons/Vector-hand.svg",
+                  width: 24,
+                  height: 24,
+                ),
                 GestureDetector(
                   onTap: () => Navigator.pop(context),
                   child: SvgPicture.asset(
@@ -766,11 +684,7 @@ void showWaypointsInfoDialog(BuildContext context) {
             ),
             const SizedBox(height: 16),
             const Text(
-              'Tap field to select waypoint (pin turns red on map).\n'
-                  'Tap "+" to add new waypoint between existing ones.\n'
-                  'Tap "X" to remove waypoint.\n'
-                  'Tap "Add Pin" then tap map to add waypoint.\n'
-                  'Tap "Update" to refresh route after edits.',
+              'Edit waypoint addresses directly in the text fields.\n\nTap + icon between waypoints to add a new stop.\n\nTap X to remove a waypoint.\n\nPress "Update" to refresh the map with your changes.',
               style: TextStyle(
                 color: Colors.white,
                 fontSize: 18,

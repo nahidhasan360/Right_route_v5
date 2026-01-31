@@ -27,6 +27,7 @@ import '../../views/home/history_screen/history_screen.dart';
 import '../../views/home/home_new_routes/CreateRouteAllFile/PlotYourRoute/PlotYourRoute.dart';
 import '../../views/home/home_new_routes/CreateRouteAllFile/PlotYourRoute/pins_making.dart';
 import '../../views/home/home_new_routes/CreateRouteAllFile/drive_route_map/drive_route_map.dart';
+import '../../views/home/home_new_routes/CreateRouteAllFile/drive_route_map/drive_routes_controller.dart';
 import '../../views/home/home_new_routes/CreateRouteAllFile/edit_confirm_start_your_route/edit_confirm_controller.dart';
 import '../../views/home/home_new_routes/CreateRouteAllFile/edit_confirm_start_your_route/edit_confirm_route_binding.dart';
 import '../../views/home/home_new_routes/CreateRouteAllFile/edit_confirm_start_your_route/edit_confirm_start_your_route.dart';
@@ -94,7 +95,7 @@ class AppRoutes {
 
   // =============  edit - confirm - start route section ================
   static const String editConfirmStartYourRoute = "/EditConfirmStartYourRoute";
-  static const String driveRouteMap = "/DriveRouteMap";
+  static const String liveNavigationScreen = "/LiveNavigationScreen";
 
   // static const String teamManager ="/TeamManager";
 
@@ -151,7 +152,7 @@ class AppRoutes {
       page: () => EditConfirmStartYourRoute(),
       binding: EditConfirmRouteBinding(),
     ),
-    GetPage(name: driveRouteMap, page: () => DriveRouteMap()),
+    GetPage(name: liveNavigationScreen, page: () => DriveRouteMap()),
     // accounts all screen route
     GetPage(name: contactSupport, page: () => ContactSupport()),
     GetPage(name: changeEmail, page: () => ChangeEmail()),

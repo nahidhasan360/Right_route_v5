@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:async';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:geocoding/geocoding.dart';
@@ -11,36 +14,40 @@ import 'package:http/http.dart' as http;
 import '../drive_route_map/drive_route_map.dart';
 
 class ConfirmRouteController extends GetxController {
-  // Controllers
   final TextEditingController routeNameController = TextEditingController();
-  final MapController mapController = MapController();
 
-  // Observable states
   final RxString distance = '0.0 miles'.obs;
   final RxBool isLoading = false.obs;
   final RxBool isAddPinMode = false.obs;
-  final RxDouble currentZoom = 10.0.obs;
+  final RxDouble currentZoom = 11.0.obs;
 
-  // Location
+  MaplibreMapController? mapController;
+  final RxBool isMapReady = false.obs;
+  final RxBool locationPermissionGranted = false.obs;
+
+  // ✅ Custom icons
+  bool _isCustomIconLoaded = false;
+  static const String _orangePinIcon = 'orange-pin';
+  static const String _redPinIcon = 'red-pin';
+
   LatLng currentLocation = LatLng(43.5460, -96.7313);
+  LatLng currentMapCenter = LatLng(43.5460, -96.7313);
 
-  // Waypoints data
-  final RxList<LatLng> waypointPositions = <LatLng>[].obs;
+  final List<Symbol> waypointSymbols = [];
+  final List<LatLng> waypointPositions = [];
+
+  final RxInt selectedPinIndex = (-1).obs;
+  final RxInt selectedWaypointIndex = (-1).obs;
   final RxList<TextEditingController> waypointControllers = <TextEditingController>[].obs;
   final RxList<String> waypoints = <String>[].obs;
 
-  // Route geometry from OSRM
-  List<LatLng> routeGeometry = [];
-
-  // Selection
-  final RxInt selectedPinIndex = (-1).obs;
-  final RxInt selectedWaypointIndex = (-1).obs;
+  // ✅ Double tap detection
+  DateTime? _lastTapTime;
+  int? _lastTappedIndex;
 
   @override
   void onInit() {
     super.onInit();
-    debugPrint('═══════════════════════════════════════════════════');
-    debugPrint('🚀 CONTROLLER INITIALIZED');
     routeNameController.text = 'Name Your Route';
     _initializeFromArguments();
     _requestLocationPermission();
@@ -48,266 +55,156 @@ class ConfirmRouteController extends GetxController {
 
   @override
   void onClose() {
-    debugPrint('🔴 CONTROLLER CLOSING');
+    mapController?.dispose();
     routeNameController.dispose();
-    _clearWaypointControllers();
-    super.onClose();
-  }
-
-  // ═══════════════════════════════════════════════════════════
-  // INITIALIZATION - RECEIVE DATA FROM PREVIOUS SCREEN
-  // ═══════════════════════════════════════════════════════════
-
-  void _initializeFromArguments() {
-    try {
-      final args = Get.arguments;
-
-      debugPrint('═══════════════════════════════════════════════════');
-      debugPrint('📥 RECEIVING DATA FROM PREVIOUS SCREEN');
-
-      if (args != null && args is Map) {
-        final String? startLocation = args['startLocation'] as String?;
-        final String? endLocation = args['endLocation'] as String?;
-        final List<String>? routeSegments = args['routeSegments'] as List<String>?;
-        final String? permitType = args['permitType'] as String?;
-
-        debugPrint('📍 Start Location: $startLocation');
-        debugPrint('📍 End Location: $endLocation');
-        debugPrint('🛣️  Route Segments: ${routeSegments?.length ?? 0}');
-        debugPrint('🏷️  Permit Type: $permitType');
-
-        waypoints.clear();
-        _clearWaypointControllers();
-        waypointPositions.clear();
-
-        // Add start location
-        if (startLocation != null && startLocation.isNotEmpty) {
-          waypoints.add(startLocation);
-          waypointControllers.add(TextEditingController(text: startLocation));
-        } else {
-          waypoints.add('Your current location');
-          waypointControllers.add(TextEditingController(text: 'Your current location'));
-        }
-
-        // Add route segments
-        if (routeSegments != null) {
-          for (var segment in routeSegments) {
-            if (segment.isNotEmpty) {
-              waypoints.add(segment);
-              waypointControllers.add(TextEditingController(text: segment));
-              debugPrint('  ➕ Segment: $segment');
-            }
-          }
-        }
-
-        // Add end location
-        if (endLocation != null && endLocation.isNotEmpty) {
-          waypoints.add(endLocation);
-          waypointControllers.add(TextEditingController(text: endLocation));
-        }
-
-        // Set route name
-        if (permitType != null && permitType.isNotEmpty) {
-          routeNameController.text = permitType;
-        }
-
-        debugPrint('✅ Total waypoints received: ${waypoints.length}');
-
-        for (int i = 0; i < waypoints.length; i++) {
-          debugPrint('  [$i] ${waypoints[i]}');
-        }
-      } else {
-        debugPrint('⚠️  No arguments received - using default waypoints');
-        _setDefaultWaypoints();
-      }
-
-      _initializeWaypointPositions();
-      debugPrint('═══════════════════════════════════════════════════\n');
-    } catch (e, stackTrace) {
-      debugPrint('❌ INITIALIZATION ERROR: $e');
-      debugPrint('📜 Stack trace: $stackTrace');
-      _setDefaultWaypoints();
-      _initializeWaypointPositions();
-    }
-  }
-
-  void _clearWaypointControllers() {
     for (var c in waypointControllers) {
       c.dispose();
     }
-    waypointControllers.clear();
+    super.onClose();
   }
 
-  void _setDefaultWaypoints() {
+  void _initializeFromArguments() {
+    final args = Get.arguments;
+
     waypoints.clear();
-    _clearWaypointControllers();
+    waypointControllers.clear();
+    waypointPositions.clear();
 
-    final defaults = [
-      'Sioux Falls, SD',
-      'I-29 S',
-      'I-90 W',
-      'Rapid City, SD'
-    ];
+    if (args != null && args is Map) {
+      final String? startLocation = args['startLocation'] as String?;
+      final String? endLocation = args['endLocation'] as String?;
+      final List<String>? routeSegments = args['routeSegments'] as List<String>?;
+      final String? permitType = args['permitType'] as String?;
 
-    for (var wp in defaults) {
-      waypoints.add(wp);
-      waypointControllers.add(TextEditingController(text: wp));
+      if (startLocation != null && startLocation.isNotEmpty) {
+        waypoints.add(startLocation);
+        waypointControllers.add(TextEditingController(text: startLocation));
+      } else {
+        waypoints.add('Your current location');
+        waypointControllers.add(TextEditingController(text: 'Your current location'));
+      }
+
+      if (routeSegments != null) {
+        for (var segment in routeSegments) {
+          if (segment.isNotEmpty) {
+            waypoints.add(segment);
+            waypointControllers.add(TextEditingController(text: segment));
+          }
+        }
+      }
+
+      if (endLocation != null && endLocation.isNotEmpty) {
+        waypoints.add(endLocation);
+        waypointControllers.add(TextEditingController(text: endLocation));
+      }
+
+      if (permitType != null && permitType.isNotEmpty) {
+        routeNameController.text = permitType;
+      }
+    } else {
+      // Default waypoints
+      final defaults = ['Sioux Falls, SD', 'I-29 S', 'I-90 W', 'Rapid City, SD'];
+      for (var wp in defaults) {
+        waypoints.add(wp);
+        waypointControllers.add(TextEditingController(text: wp));
+      }
     }
 
-    routeNameController.text = 'Name Your Route';
-    debugPrint('✅ Default waypoints set: ${defaults.length}');
-  }
-
-  void _initializeWaypointPositions() {
-    waypointPositions.clear();
-    // Initialize all positions to current location temporarily
+    // Initialize positions
     for (int i = 0; i < waypoints.length; i++) {
       waypointPositions.add(currentLocation);
     }
-    debugPrint('✅ Initialized ${waypointPositions.length} waypoint positions');
   }
-
-  // ═══════════════════════════════════════════════════════════
-  // LOCATION PERMISSION & GEOCODING
-  // ═══════════════════════════════════════════════════════════
 
   Future<void> _requestLocationPermission() async {
     try {
-      debugPrint('🔐 Requesting location permission...');
       final status = await Permission.location.request();
-
       if (status.isGranted) {
-        debugPrint('✅ Location permission granted');
+        locationPermissionGranted.value = true;
         await _getCurrentLocation();
       } else {
-        debugPrint('⚠️  Location permission denied - using default location');
         await _geocodeAllWaypoints();
       }
-    } catch (e, stackTrace) {
-      debugPrint('❌ PERMISSION ERROR: $e');
-      debugPrint('📜 Stack trace: $stackTrace');
+    } catch (e) {
       await _geocodeAllWaypoints();
     }
   }
 
   Future<void> _getCurrentLocation() async {
     try {
-      debugPrint('📍 Getting current location...');
-
       bool enabled = await Geolocator.isLocationServiceEnabled();
       if (!enabled) {
-        debugPrint('⚠️  Location services disabled');
         await _geocodeAllWaypoints();
         return;
       }
 
-      Position pos = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      );
-
+      Position pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high);
       currentLocation = LatLng(pos.latitude, pos.longitude);
-      debugPrint('✅ Current location: ${pos.latitude}, ${pos.longitude}');
+      currentMapCenter = currentLocation;
 
-      // Update first waypoint if it's "current location"
-      if (waypoints.isNotEmpty &&
-          waypoints[0].toLowerCase().contains('current')) {
-        String addr = await _getAddressFromCoordinates(
-            pos.latitude,
-            pos.longitude
-        );
+      if (waypoints.isNotEmpty && waypoints[0].toLowerCase().contains('current')) {
+        String addr = await _getAddressFromCoordinates(pos.latitude, pos.longitude);
         waypoints[0] = addr;
         waypointControllers[0].text = addr;
         waypointPositions[0] = currentLocation;
-        debugPrint('✅ Updated first waypoint: $addr');
       }
 
       await _geocodeAllWaypoints();
-    } catch (e, stackTrace) {
-      debugPrint('❌ GET LOCATION ERROR: $e');
-      debugPrint('📜 Stack trace: $stackTrace');
+    } catch (e) {
       await _geocodeAllWaypoints();
     }
   }
 
   Future<String> _getAddressFromCoordinates(double lat, double lng) async {
     try {
-      debugPrint('🔍 Reverse geocoding: $lat, $lng');
       List<Placemark> places = await placemarkFromCoordinates(lat, lng);
-
       if (places.isNotEmpty) {
         Placemark p = places[0];
         List<String> parts = [];
-
         if (p.street != null && p.street!.isNotEmpty) parts.add(p.street!);
         if (p.locality != null && p.locality!.isNotEmpty) parts.add(p.locality!);
         if (p.administrativeArea != null && p.administrativeArea!.isNotEmpty) {
           parts.add(p.administrativeArea!);
         }
-
-        if (parts.isNotEmpty) {
-          String addr = parts.join(', ');
-          debugPrint('✅ Address: $addr');
-          return addr;
-        }
+        if (parts.isNotEmpty) return parts.join(', ');
       }
-
       return '${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}';
     } catch (e) {
-      debugPrint('❌ Reverse geocode error: $e');
       return '${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)}';
     }
   }
 
   Future<void> _geocodeAllWaypoints() async {
-    debugPrint('═══════════════════════════════════════════════════');
-    debugPrint('🌍 GEOCODING ALL WAYPOINTS');
-    debugPrint('📊 Total waypoints: ${waypoints.length}');
-
     isLoading.value = true;
 
     for (int i = 0; i < waypoints.length; i++) {
-      String addr = waypoints[i];
-
       try {
-        debugPrint('[$i/${waypoints.length}] Geocoding: "$addr"');
-        LatLng? coords = await _geocodeAddress(addr);
-
+        LatLng? coords = await _geocodeAddress(waypoints[i]);
         if (coords != null) {
           if (i < waypointPositions.length) {
             waypointPositions[i] = coords;
           } else {
             waypointPositions.add(coords);
           }
-          debugPrint('  ✅ ${coords.latitude.toStringAsFixed(6)}, ${coords.longitude.toStringAsFixed(6)}');
         } else {
-          debugPrint('  ⚠️  Geocode failed - using offset position');
           LatLng fallback = LatLng(
             currentLocation.latitude + (i * 0.3),
             currentLocation.longitude + (i * 0.3),
           );
-
           if (i < waypointPositions.length) {
             waypointPositions[i] = fallback;
           } else {
             waypointPositions.add(fallback);
           }
         }
-      } catch (e) {
-        debugPrint('  ❌ Error: $e');
-      }
-
-      await Future.delayed(const Duration(milliseconds: 200));
+      } catch (e) {}
+      await Future.delayed(const Duration(milliseconds: 150));
     }
 
-    debugPrint('✅ Geocoding complete');
-    await _getOSRMRoute();
-
+    if (isMapReady.value) {
+      await _updateMapElements();
+    }
     isLoading.value = false;
-
-    // Fit map to show all waypoints
-    _fitMapToWaypoints();
-
-    debugPrint('═══════════════════════════════════════════════════\n');
   }
 
   Future<LatLng?> _geocodeAddress(String address) async {
@@ -316,472 +213,410 @@ class ConfirmRouteController extends GetxController {
       if (locs.isNotEmpty) {
         return LatLng(locs[0].latitude, locs[0].longitude);
       }
+    } catch (e) {}
+    return null;
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // ✅ MAP CALLBACKS
+  // ═══════════════════════════════════════════════════════════
+
+  void onMapCreated(MaplibreMapController c) {
+    mapController = c;
+    isMapReady.value = true;
+    mapController!.onSymbolTapped.add(_onSymbolTapped);
+  }
+
+  Future<void> onStyleLoaded() async {
+    if (mapController != null && !_isCustomIconLoaded) {
+      await _loadPinIcons();
+    }
+
+    if (isMapReady.value && waypointPositions.isNotEmpty) {
+      await _updateMapElements();
+    }
+  }
+
+  void onCameraMove(CameraPosition pos) {
+    currentMapCenter = pos.target;
+    currentZoom.value = pos.zoom;
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // ✅ LOAD CUSTOM PIN ICONS (MATCHING YOUR SVG)
+  // ═══════════════════════════════════════════════════════════
+
+  Future<void> _loadPinIcons() async {
+    try {
+      // Orange pin (normal)
+      final Uint8List orangeBytes = await _createPinIconBytes(
+        const Color(0xFFFF6B35),
+        60, 75,
+      );
+      await mapController!.addImage(_orangePinIcon, orangeBytes);
+
+      // Red pin (selected)
+      final Uint8List redBytes = await _createPinIconBytes(
+        Colors.red,
+        72, 90,
+      );
+      await mapController!.addImage(_redPinIcon, redBytes);
+
+      _isCustomIconLoaded = true;
+      debugPrint('✅ Custom pin icons loaded');
     } catch (e) {
-      debugPrint('  Geocode service error: $e');
+      debugPrint('❌ Icon load error: $e');
+      _isCustomIconLoaded = false;
+    }
+  }
+
+  Future<Uint8List> _createPinIconBytes(Color color, double w, double h) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+
+    final centerX = w / 2;
+    final radius = w * 0.4;
+    final top = 4.0;
+
+    // Shadow
+    final shadowPath = _pinPath(centerX + 2, top + 2, radius, h);
+    canvas.drawPath(shadowPath, Paint()
+      ..color = Colors.black26
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+
+    // Main pin
+    final pinPath = _pinPath(centerX, top, radius, h);
+    canvas.drawPath(pinPath, Paint()..color = color);
+
+    final picture = recorder.endRecording();
+    final img = await picture.toImage(w.toInt(), h.toInt());
+    final data = await img.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
+  }
+
+  Path _pinPath(double cx, double top, double r, double h) {
+    return Path()
+      ..addOval(Rect.fromCircle(center: Offset(cx, top + r), radius: r))
+      ..moveTo(cx - r * 0.5, top + r + r * 0.4)
+      ..lineTo(cx, h - 3)
+      ..lineTo(cx + r * 0.5, top + r + r * 0.4)
+      ..close();
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // ✅ DOUBLE TAP TO SELECT PIN (TURNS RED)
+  // ═══════════════════════════════════════════════════════════
+
+  void _onSymbolTapped(Symbol symbol) {
+    int? idx;
+    for (int i = 0; i < waypointSymbols.length; i++) {
+      if (waypointSymbols[i].id == symbol.id) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx == null) return;
+
+    final now = DateTime.now();
+    if (_lastTapTime != null &&
+        _lastTappedIndex == idx &&
+        now.difference(_lastTapTime!).inMilliseconds < 400) {
+      // ✅ Double tap - select/deselect
+      _togglePinSelection(idx);
+      _lastTapTime = null;
+      _lastTappedIndex = null;
+    } else {
+      _lastTapTime = now;
+      _lastTappedIndex = idx;
+    }
+  }
+
+  void _togglePinSelection(int idx) {
+    if (selectedPinIndex.value == idx) {
+      // Deselect
+      selectedPinIndex.value = -1;
+      selectedWaypointIndex.value = -1;
+      Get.snackbar('Deselected', 'Pin ${idx + 1} deselected',
+          backgroundColor: Colors.grey[700], colorText: Colors.white,
+          duration: const Duration(seconds: 1));
+    } else {
+      // Select (turns RED)
+      selectedPinIndex.value = idx;
+      selectedWaypointIndex.value = idx;
+      Get.snackbar('🔴 Pin ${idx + 1} Selected',
+          'Tap "Remove Pin" button to delete',
+          backgroundColor: Colors.red, colorText: Colors.white,
+          duration: const Duration(seconds: 2));
+    }
+    _updateMapElements();
+  }
+
+  Future<void> onMapLongClick(LatLng point) async {
+    int? idx = _findNearestPin(point);
+    if (idx != null) {
+      _togglePinSelection(idx);
+    }
+  }
+
+  int? _findNearestPin(LatLng point) {
+    for (int i = 0; i < waypointPositions.length; i++) {
+      if ((waypointPositions[i].latitude - point.latitude).abs() < 0.01 &&
+          (waypointPositions[i].longitude - point.longitude).abs() < 0.01) {
+        return i;
+      }
     }
     return null;
   }
 
   // ═══════════════════════════════════════════════════════════
-  // ROUTE CALCULATION (OSRM)
-  // ═══════════════════════════════════════════════════════════
-
-  Future<void> _getOSRMRoute() async {
-    if (waypointPositions.length < 2) {
-      debugPrint('⚠️  Need at least 2 waypoints for routing');
-      distance.value = '0.0 miles';
-      routeGeometry.clear();
-      return;
-    }
-
-    try {
-      debugPrint('🛣️  CALCULATING ROUTE (OSRM)');
-      debugPrint('📊 Waypoints: ${waypointPositions.length}');
-
-      String coords = waypointPositions
-          .map((p) => '${p.longitude},${p.latitude}')
-          .join(';');
-
-      String url = 'https://router.project-osrm.org/route/v1/driving/$coords?overview=full&geometries=geojson';
-
-      final res = await http.get(Uri.parse(url)).timeout(
-        const Duration(seconds: 15),
-      );
-
-      if (res.statusCode == 200) {
-        final data = json.decode(res.body);
-
-        if (data['routes'] != null && data['routes'].isNotEmpty) {
-          var route = data['routes'][0];
-          double distMeters = (route['distance'] ?? 0).toDouble();
-          double distMiles = distMeters * 0.000621371;
-          distance.value = '${distMiles.toStringAsFixed(1)} miles';
-
-          var coords = route['geometry']['coordinates'] as List;
-          routeGeometry = coords
-              .map<LatLng>((c) => LatLng(c[1], c[0]))
-              .toList();
-
-          debugPrint('✅ Route calculated');
-          debugPrint('📏 Distance: ${distance.value}');
-          debugPrint('📍 Route points: ${routeGeometry.length}');
-        } else {
-          debugPrint('⚠️  No routes in response');
-          _fallbackStraightLine();
-        }
-      } else {
-        debugPrint('⚠️  OSRM HTTP ${res.statusCode}');
-        _fallbackStraightLine();
-      }
-    } catch (e, stackTrace) {
-      debugPrint('❌ OSRM ERROR: $e');
-      debugPrint('📜 Stack trace: $stackTrace');
-      _fallbackStraightLine();
-    }
-  }
-
-  void _fallbackStraightLine() {
-    routeGeometry = List.from(waypointPositions);
-    double totalDist = 0;
-
-    for (int i = 0; i < waypointPositions.length - 1; i++) {
-      totalDist += Geolocator.distanceBetween(
-        waypointPositions[i].latitude,
-        waypointPositions[i].longitude,
-        waypointPositions[i + 1].latitude,
-        waypointPositions[i + 1].longitude,
-      );
-    }
-
-    distance.value = '${(totalDist * 0.000621371).toStringAsFixed(1)} miles';
-    debugPrint('⚠️  Using straight line: ${distance.value}');
-  }
-
-  // ═══════════════════════════════════════════════════════════
-  // ADD PIN MODE
+  // ✅ ADD PIN (TAP ON MAP)
   // ═══════════════════════════════════════════════════════════
 
   void toggleAddPinMode() {
     isAddPinMode.value = !isAddPinMode.value;
-
-    debugPrint('═══════════════════════════════════════════════════');
-    debugPrint('🔧 ADD PIN MODE: ${isAddPinMode.value ? "ON" : "OFF"}');
-
     if (isAddPinMode.value) {
       selectedPinIndex.value = -1;
       selectedWaypointIndex.value = -1;
+      _updateMapElements();
     }
-
     Get.snackbar(
       isAddPinMode.value ? '✅ Add Pin Mode ON' : '❌ Add Pin Mode OFF',
-      isAddPinMode.value
-          ? 'Tap anywhere on the map to add a waypoint'
-          : 'Add pin mode disabled',
-      backgroundColor: isAddPinMode.value
-          ? Colors.green.withOpacity(0.9)
-          : Colors.grey.withOpacity(0.8),
+      isAddPinMode.value ? 'Tap anywhere on map to add pin' : 'Disabled',
+      backgroundColor: isAddPinMode.value ? Colors.green : Colors.grey[700],
       colorText: Colors.white,
-      snackPosition: SnackPosition.TOP,
       duration: const Duration(seconds: 2),
     );
-
-    debugPrint('═══════════════════════════════════════════════════\n');
   }
 
   Future<void> addPinAtLocation(LatLng location) async {
-    debugPrint('═══════════════════════════════════════════════════');
-    debugPrint('➕ ADDING NEW PIN');
-    debugPrint('📍 Location: ${location.latitude}, ${location.longitude}');
+    if (!isAddPinMode.value) return;
 
-    try {
-      isLoading.value = true;
+    // ✅ Disable mode first
+    isAddPinMode.value = false;
 
-      debugPrint('🔍 Getting address...');
-      String addr = await _getAddressFromCoordinates(
-        location.latitude,
-        location.longitude,
-      );
-      String name = addr.isNotEmpty ? addr : 'Waypoint ${waypoints.length + 1}';
+    isLoading.value = true;
 
-      debugPrint('📝 Address: $name');
+    String addr = await _getAddressFromCoordinates(location.latitude, location.longitude);
+    String name = addr.isNotEmpty ? addr : 'Waypoint ${waypoints.length + 1}';
 
-      waypoints.add(name);
-      waypointControllers.add(TextEditingController(text: name));
-      waypointPositions.add(location);
+    waypoints.add(name);
+    waypointControllers.add(TextEditingController(text: name));
+    waypointPositions.add(location);
 
-      debugPrint('✅ Waypoint added');
-      debugPrint('📊 Total waypoints: ${waypoints.length}');
+    await _updateMapElements();
 
-      await _getOSRMRoute();
+    isLoading.value = false;
 
-      isLoading.value = false;
-
-      Get.snackbar(
-        '✅ Pin Added',
-        name,
-        backgroundColor: const Color(0xFFFF6B35).withOpacity(0.9),
-        colorText: Colors.white,
-        snackPosition: SnackPosition.TOP,
-        duration: const Duration(seconds: 2),
-      );
-
-      debugPrint('═══════════════════════════════════════════════════\n');
-    } catch (e, stackTrace) {
-      debugPrint('❌ ADD PIN ERROR: $e');
-      debugPrint('📜 Stack trace: $stackTrace');
-      isLoading.value = false;
-    }
+    Get.snackbar('✅ Pin Added', name,
+        backgroundColor: const Color(0xFFFF6B35), colorText: Colors.white);
   }
 
   // ═══════════════════════════════════════════════════════════
-  // DELETE PIN
+  // ✅ REMOVE SELECTED PIN
   // ═══════════════════════════════════════════════════════════
 
-  Future<void> deleteSelectedPin() async {
-    debugPrint('═══════════════════════════════════════════════════');
-    debugPrint('🗑️  DELETE PIN');
-    debugPrint('🔴 Selected index: ${selectedPinIndex.value}');
-
+  Future<void> removeSelectedPin() async {
     if (selectedPinIndex.value < 0) {
-      debugPrint('❌ No pin selected');
-      Get.snackbar(
-        '⚠️  No Pin Selected',
-        'Please select a pin first by tapping a waypoint field',
-        backgroundColor: Colors.orange.withOpacity(0.9),
-        colorText: Colors.white,
-        snackPosition: SnackPosition.TOP,
-        duration: const Duration(seconds: 2),
-      );
-      debugPrint('═══════════════════════════════════════════════════\n');
+      Get.snackbar('⚠️ No Pin Selected',
+          'Double-tap a pin to select it first',
+          backgroundColor: Colors.orange, colorText: Colors.white);
       return;
     }
 
     if (waypoints.length <= 2) {
-      debugPrint('❌ Cannot delete - minimum 2 waypoints required');
-      Get.snackbar(
-        '⚠️  Cannot Delete',
-        'You need at least 2 waypoints for a route',
-        backgroundColor: Colors.orange.withOpacity(0.9),
-        colorText: Colors.white,
-        snackPosition: SnackPosition.TOP,
-        duration: const Duration(seconds: 2),
-      );
-      debugPrint('═══════════════════════════════════════════════════\n');
+      Get.snackbar('⚠️ Cannot Remove',
+          'Need at least 2 waypoints for a route',
+          backgroundColor: Colors.orange, colorText: Colors.white);
       return;
     }
 
-    try {
-      isLoading.value = true;
+    int idx = selectedPinIndex.value;
+    String deleted = waypoints[idx];
 
-      int idx = selectedPinIndex.value;
-      String deleted = waypoints[idx];
+    waypoints.removeAt(idx);
+    waypointControllers[idx].dispose();
+    waypointControllers.removeAt(idx);
+    waypointPositions.removeAt(idx);
 
-      debugPrint('🗑️  Deleting waypoint $idx: "$deleted"');
+    selectedPinIndex.value = -1;
+    selectedWaypointIndex.value = -1;
 
-      waypoints.removeAt(idx);
-      waypointControllers[idx].dispose();
-      waypointControllers.removeAt(idx);
-      waypointPositions.removeAt(idx);
+    await _updateMapElements();
 
-      selectedPinIndex.value = -1;
-      selectedWaypointIndex.value = -1;
-
-      debugPrint('✅ Pin deleted');
-      debugPrint('📊 Remaining waypoints: ${waypoints.length}');
-
-      await _getOSRMRoute();
-
-      isLoading.value = false;
-
-      Get.snackbar(
-        '✅ Pin Deleted',
-        deleted,
-        backgroundColor: Colors.red.withOpacity(0.9),
-        colorText: Colors.white,
-        snackPosition: SnackPosition.TOP,
-        duration: const Duration(seconds: 2),
-      );
-
-      debugPrint('═══════════════════════════════════════════════════\n');
-    } catch (e, stackTrace) {
-      debugPrint('❌ DELETE ERROR: $e');
-      debugPrint('📜 Stack trace: $stackTrace');
-      isLoading.value = false;
-    }
+    Get.snackbar('✅ Pin Removed', deleted,
+        backgroundColor: Colors.red, colorText: Colors.white);
   }
 
-  // ═══════════════════════════════════════════════════════════
-  // WAYPOINT LIST OPERATIONS
-  // ═══════════════════════════════════════════════════════════
+  // Alias
+  Future<void> deleteSelectedPin() => removeSelectedPin();
 
   void selectWaypoint(int idx) {
     selectedWaypointIndex.value = idx;
     selectedPinIndex.value = idx;
-    debugPrint('📝 Waypoint $idx selected from list');
+    _updateMapElements();
   }
 
-  void addWaypointAt(int idx) {
-    debugPrint('═══════════════════════════════════════════════════');
-    debugPrint('➕ ADDING WAYPOINT AT INDEX ${idx + 1}');
-
-    try {
-      if (idx >= 0 && idx < waypoints.length) {
-        waypoints.insert(idx + 1, '');
-        waypointControllers.insert(idx + 1, TextEditingController(text: ''));
-
-        LatLng newPos;
-        if (idx < waypointPositions.length - 1) {
-          // Midpoint between current and next
-          newPos = LatLng(
-            (waypointPositions[idx].latitude +
-                waypointPositions[idx + 1].latitude) / 2,
-            (waypointPositions[idx].longitude +
-                waypointPositions[idx + 1].longitude) / 2,
-          );
-        } else {
-          // Slight offset from last point
-          newPos = LatLng(
-            waypointPositions[idx].latitude + 0.01,
-            waypointPositions[idx].longitude + 0.01,
-          );
-        }
-        waypointPositions.insert(idx + 1, newPos);
-
-        debugPrint('✅ Empty waypoint added at ${idx + 1}');
-        debugPrint('📊 Total waypoints: ${waypoints.length}');
+  Future<void> addWaypointAt(int idx) async {
+    if (idx >= 0 && idx < waypoints.length) {
+      LatLng newPos;
+      if (idx < waypointPositions.length - 1) {
+        newPos = LatLng(
+          (waypointPositions[idx].latitude + waypointPositions[idx + 1].latitude) / 2,
+          (waypointPositions[idx].longitude + waypointPositions[idx + 1].longitude) / 2,
+        );
+      } else {
+        newPos = LatLng(
+          waypointPositions[idx].latitude + 0.01,
+          waypointPositions[idx].longitude + 0.01,
+        );
       }
-    } catch (e, stackTrace) {
-      debugPrint('❌ ADD WAYPOINT ERROR: $e');
-      debugPrint('📜 Stack trace: $stackTrace');
-    }
 
-    debugPrint('═══════════════════════════════════════════════════\n');
+      String addr = await _getAddressFromCoordinates(newPos.latitude, newPos.longitude);
+
+      waypoints.insert(idx + 1, addr);
+      waypointControllers.insert(idx + 1, TextEditingController(text: addr));
+      waypointPositions.insert(idx + 1, newPos);
+
+      await _updateMapElements();
+    }
   }
 
   void deleteSelectedWaypoint() {
-    debugPrint('🗑️  DELETE FROM LIST: ${selectedWaypointIndex.value}');
-
     if (selectedWaypointIndex.value >= 0 &&
-        selectedWaypointIndex.value < waypoints.length) {
-      if (waypoints.length > 2) {
-        int idx = selectedWaypointIndex.value;
-        String deleted = waypoints[idx];
-
-        waypoints.removeAt(idx);
-        waypointControllers[idx].dispose();
-        waypointControllers.removeAt(idx);
-        waypointPositions.removeAt(idx);
-
-        selectedWaypointIndex.value = -1;
-        selectedPinIndex.value = -1;
-
-        _getOSRMRoute();
-
-        debugPrint('✅ Waypoint deleted: $deleted');
-      } else {
-        Get.snackbar(
-          'Cannot Delete',
-          'Need at least 2 waypoints',
-          backgroundColor: Colors.orange.withOpacity(0.8),
-          colorText: Colors.white,
-        );
-      }
+        selectedWaypointIndex.value < waypoints.length &&
+        waypoints.length > 2) {
+      int idx = selectedWaypointIndex.value;
+      waypoints.removeAt(idx);
+      waypointControllers[idx].dispose();
+      waypointControllers.removeAt(idx);
+      waypointPositions.removeAt(idx);
+      selectedWaypointIndex.value = -1;
+      selectedPinIndex.value = -1;
+      _updateMapElements();
     }
   }
 
   void updateWaypoint(int idx, String val) {
-    if (idx >= 0 && idx < waypoints.length) {
-      waypoints[idx] = val;
-      debugPrint('📝 Waypoint $idx updated: "$val"');
-    }
+    if (idx >= 0 && idx < waypoints.length) waypoints[idx] = val;
   }
 
-  void updateRouteName(String val) {
-    routeNameController.text = val;
-  }
+  void updateRouteName(String val) => routeNameController.text = val;
 
   Future<void> updateRoute() async {
-    debugPrint('═══════════════════════════════════════════════════');
-    debugPrint('🔄 UPDATE ROUTE');
-
-    try {
-      isLoading.value = true;
-      await _geocodeAllWaypoints();
-
-      Get.snackbar(
-        '✅ Route Updated',
-        'Map refreshed with current waypoints',
-        backgroundColor: Colors.green.withOpacity(0.9),
-        colorText: Colors.white,
-        snackPosition: SnackPosition.TOP,
-        duration: const Duration(seconds: 2),
-      );
-
-      debugPrint('✅ Update complete');
-    } catch (e, stackTrace) {
-      debugPrint('❌ UPDATE ERROR: $e');
-      debugPrint('📜 Stack trace: $stackTrace');
-    }
-
-    debugPrint('═══════════════════════════════════════════════════\n');
+    isLoading.value = true;
+    await _geocodeAllWaypoints();
+    Get.snackbar('✅ Route Updated', 'Map refreshed',
+        backgroundColor: Colors.green, colorText: Colors.white);
   }
 
   // ═══════════════════════════════════════════════════════════
-  // MAP CONTROLS
+  // ✅ MAP RENDERING (PRESERVE ICONS)
   // ═══════════════════════════════════════════════════════════
 
-  void zoomIn() {
+  Future<void> _updateMapElements() async {
+    if (mapController == null || !isMapReady.value) return;
+
     try {
-      double newZoom = currentZoom.value + 1;
-      if (newZoom > 18) newZoom = 18;
+      // ✅ Clear only what we need to recreate
+      for (var symbol in waypointSymbols) {
+        try {
+          await mapController!.removeSymbol(symbol);
+        } catch (e) {}
+      }
+      waypointSymbols.clear();
 
-      mapController.move(mapController.center, newZoom);
-      currentZoom.value = newZoom;
+      // ✅ Clear lines
+      await mapController!.clearLines();
 
-      debugPrint('🔍 Zoom in: ${newZoom.toStringAsFixed(1)}');
+      // ✅ Re-add waypoint symbols
+      for (int i = 0; i < waypointPositions.length; i++) {
+        bool isSelected = (i == selectedPinIndex.value);
+
+        try {
+          final symbol = await mapController!.addSymbol(SymbolOptions(
+            geometry: waypointPositions[i],
+            iconImage: isSelected ? _redPinIcon : _orangePinIcon,
+            iconSize: isSelected ? 1.1 : 0.9,
+            iconAnchor: 'bottom',
+            textField: '${i + 1}',
+            textColor: '#FFFFFF',
+            textSize: 11,
+            textOffset: const Offset(0, -2.2),
+            textHaloColor: '#000000',
+            textHaloWidth: 1.5,
+          ));
+
+          waypointSymbols.add(symbol);
+        } catch (e) {
+          debugPrint('Add symbol error: $e');
+        }
+      }
+ 
+      await _drawRoute();
     } catch (e) {
-      debugPrint('❌ ZOOM IN ERROR: $e');
+      debugPrint('Map update error: $e');
     }
   }
 
-  void zoomOut() {
-    try {
-      double newZoom = currentZoom.value - 1;
-      if (newZoom < 1) newZoom = 1;
-
-      mapController.move(mapController.center, newZoom);
-      currentZoom.value = newZoom;
-
-      debugPrint('🔍 Zoom out: ${newZoom.toStringAsFixed(1)}');
-    } catch (e) {
-      debugPrint('❌ ZOOM OUT ERROR: $e');
-    }
-  }
-
-  void _fitMapToWaypoints() {
-    if (waypointPositions.isEmpty) {
-      debugPrint('⚠️  No waypoints to fit');
+  Future<void> _drawRoute() async {
+    if (waypointPositions.length < 2) {
+      distance.value = '0.0 miles';
       return;
     }
 
+
     try {
-      debugPrint('🗺️  Fitting map to ${waypointPositions.length} waypoints');
+      String coords = waypointPositions.map((p) => '${p.longitude},${p.latitude}').join(';');
+      final res = await http.get(Uri.parse(
+          'https://router.project-osrm.org/route/v1/driving/$coords?overview=full&geometries=geojson'
+      )).timeout(const Duration(seconds: 12));
 
-      double minLat = waypointPositions.first.latitude;
-      double maxLat = waypointPositions.first.latitude;
-      double minLng = waypointPositions.first.longitude;
-      double maxLng = waypointPositions.first.longitude;
+      if (res.statusCode == 200) {
+        final data = json.decode(res.body);
+        if (data['routes'] != null && data['routes'].isNotEmpty) {
+          var route = data['routes'][0];
+          double meters = (route['distance'] ?? 0).toDouble();
+          distance.value = '${(meters * 0.000621371).toStringAsFixed(1)} miles';
 
-      for (var p in waypointPositions) {
-        if (p.latitude < minLat) minLat = p.latitude;
-        if (p.latitude > maxLat) maxLat = p.latitude;
-        if (p.longitude < minLng) minLng = p.longitude;
-        if (p.longitude > maxLng) maxLng = p.longitude;
+          var coordsList = route['geometry']['coordinates'] as List;
+          List<LatLng> routeLine = coordsList.map<LatLng>((c) => LatLng(c[1], c[0])).toList();
+
+          await mapController!.addLine(LineOptions(
+            geometry: routeLine,
+            lineColor: '#FF6B35',
+            lineWidth: 5.0,
+            lineOpacity: 0.85,
+          ));
+          return;
+        }
       }
+    } catch (e) {}
 
-      LatLng center = LatLng(
-        (minLat + maxLat) / 2,
-        (minLng + maxLng) / 2,
+    // Fallback straight line
+    await mapController!.addLine(LineOptions(
+      geometry: waypointPositions,
+      lineColor: '#FF6B35',
+      lineWidth: 4.0,
+      lineOpacity: 0.7,
+    ));
+
+    double total = 0;
+    for (int i = 0; i < waypointPositions.length - 1; i++) {
+      total += Geolocator.distanceBetween(
+        waypointPositions[i].latitude, waypointPositions[i].longitude,
+        waypointPositions[i + 1].latitude, waypointPositions[i + 1].longitude,
       );
-
-      mapController.move(center, 10.0);
-      currentZoom.value = 10.0;
-
-      debugPrint('✅ Map centered at: ${center.latitude}, ${center.longitude}');
-    } catch (e, stackTrace) {
-      debugPrint('❌ FIT MAP ERROR: $e');
-      debugPrint('📜 Stack trace: $stackTrace');
     }
+    distance.value = '${(total * 0.000621371).toStringAsFixed(1)} miles';
   }
 
-  // ═══════════════════════════════════════════════════════════
-  // NAVIGATION
-  // ═══════════════════════════════════════════════════════════
+  void zoomIn() => mapController?.animateCamera(CameraUpdate.zoomIn());
+  void zoomOut() => mapController?.animateCamera(CameraUpdate.zoomOut());
 
   Future<void> navigateToDriveRoute() async {
-    debugPrint('═══════════════════════════════════════════════════');
-    debugPrint('🚀 NAVIGATE TO DRIVE ROUTE');
-    debugPrint('📍 Waypoints: ${waypoints.length}');
-    debugPrint('📏 Distance: ${distance.value}');
-    debugPrint('🏷️  Route name: ${routeNameController.text}');
-
-    try {
-      List<Map<String, dynamic>> rw = [];
-      for (int i = 0; i < waypoints.length; i++) {
-        rw.add({
-          'lat': waypointPositions[i].latitude,
-          'lng': waypointPositions[i].longitude,
-          'instruction': waypoints[i],
-        });
-        debugPrint('  [$i] ${waypoints[i]}');
-      }
-
-      Get.to(
-            () => DriveRouteMap(),
-        arguments: {
-          'routeWaypoints': rw,
-          'routeName': routeNameController.text,
-          'totalDistance': distance.value,
-          'routeGeometry': routeGeometry
-              .map((p) => {'lat': p.latitude, 'lng': p.longitude})
-              .toList(),
-        },
-      );
-
-      debugPrint('✅ Navigation initiated');
-    } catch (e, stackTrace) {
-      debugPrint('❌ NAVIGATION ERROR: $e');
-      debugPrint('📜 Stack trace: $stackTrace');
-
-      Get.snackbar(
-        'Error',
-        'Failed to start navigation: $e',
-        backgroundColor: Colors.red.withOpacity(0.9),
-        colorText: Colors.white,
-        snackPosition: SnackPosition.TOP,
-      );
-    }
-
-    debugPrint('═══════════════════════════════════════════════════\n');
+    Get.to(() => const DriveRouteMap(), arguments: {
+      'routePoints': List<LatLng>.from(waypointPositions),
+      'routeName': routeNameController.text,
+    });
   }
 }

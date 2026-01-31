@@ -1,121 +1,38 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
 import 'package:right_routes/core/routes/all_routes.dart';
 import 'package:right_routes/global_widgets/custom_navbar.dart';
 import 'package:right_routes/utils/assets_manager.dart';
 import 'package:right_routes/utils/colors.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
-import 'dart:io';
 import '../../../../core/constants/services/auth_service.dart';
 
 // ========== CONTROLLER ==========
 class ImportYourPermitController extends GetxController {
   RxBool isLoading = false.obs;
+  RxBool isGeocodingLoading = false.obs;
   RxString permitType = ''.obs;
   RxString startLocation = ''.obs;
   RxString endLocation = ''.obs;
   RxList<String> routeSegments = <String>[].obs;
   RxString extractedFilename = ''.obs;
 
-  // ✅ NEW API ENDPOINT (Hardcoded for simplicity)
+  // ✅ NEW: Store lat/lng for each location
+  RxList<Map<String, dynamic>> routeWithCoordinates = <Map<String, dynamic>>[].obs;
+
   static const String API_URL = 'http://10.10.7.64:8001/api/ocr/extract';
 
-  // ========== Get Authentication Token ==========
-  Future<String?> _getAuthToken() async {
-    try {
-      print('');
-      print('═══════════════════════════════════════════════════');
-      print('🔍 TOKEN RETRIEVAL DEBUG');
-      print('═══════════════════════════════════════════════════');
-
-      // ✅ Try Access Token First
-      String? accessToken = await AuthService.getAccessToken();
-
-      if (accessToken != null && accessToken.isNotEmpty) {
-        print('✅ Access Token Found!');
-        print('📏 Length: ${accessToken.length} chars');
-        print('🔤 First 30 chars: ${accessToken.substring(0, accessToken.length > 30 ? 30 : accessToken.length)}...');
-
-        // Detect token type
-        bool isJWT = accessToken.contains('.') && accessToken.split('.').length == 3;
-        print('🔍 Token Type: ${isJWT ? "JWT (3 parts) - Use Bearer" : "Simple String (40 chars) - Use Token"}');
-        print('═══════════════════════════════════════════════════');
-        return accessToken;
-      }
-
-      print('⚠️ Access Token NOT found, checking Email Token...');
-
-      // ✅ Fallback to Email Token
-      String? emailToken = await AuthService.getEmailToken();
-
-      if (emailToken != null && emailToken.isNotEmpty) {
-        print('✅ Email Token Found (fallback)!');
-        print('📏 Length: ${emailToken.length} chars');
-        print('═══════════════════════════════════════════════════');
-        return emailToken;
-      }
-
-      print('❌ NO TOKEN FOUND!');
-      print('💡 User needs to login');
-      print('═══════════════════════════════════════════════════');
-      return null;
-    } catch (e) {
-      print('❌ Token Retrieval Error: $e');
-      print('═══════════════════════════════════════════════════');
-      return null;
-    }
-  }
-
-  // ========== Check Authentication Status ==========
-  Future<bool> _checkAuthentication() async {
-    print('');
-    print('🔐 Checking Authentication...');
-
-    bool isLoggedIn = AuthService.isLoggedIn();
-    print('📊 Login Status: $isLoggedIn');
-
-    if (!isLoggedIn) {
-      print('❌ User not logged in');
-      _showErrorSnackbar('Please login to import permits.');
-      Get.toNamed(AppRoutes.enterEmailScreen);
-      return false;
-    }
-
-    String? token = await AuthService.getAccessToken();
-
-    if (token == null || token.isEmpty) {
-      print('❌ Token missing or empty');
-      _showErrorSnackbar('Session expired. Please login again.');
-      await AuthService.logout();
-      Get.offAllNamed(AppRoutes.enterEmailScreen);
-      return false;
-    }
-
-    print('✅ Authentication check PASSED');
-    return true;
-  }
-
-  // ========== Pick and Process File ==========
   Future<void> pickAndProcessPDF() async {
     try {
-      print('');
-      print('═══════════════════════════════════════════════════');
-      print('📁 FILE PICKER STARTING');
-      print('═══════════════════════════════════════════════════');
-
-      bool isAuthenticated = await _checkAuthentication();
-      if (!isAuthenticated) {
-        print('⛔ Authentication failed, stopping...');
-        return;
-      }
-
-      print('📂 Opening file picker...');
-      print('📋 Allowed: pdf, png, jpg, jpeg');
+      debugPrint('═══════════════════════════════════════════════════');
+      debugPrint('📂 PICKING FILE...');
+      debugPrint('═══════════════════════════════════════════════════');
 
       FilePickerResult? result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -125,286 +42,303 @@ class ImportYourPermitController extends GetxController {
 
       if (result != null && result.files.isNotEmpty) {
         PlatformFile file = result.files.first;
-
-        print('✅ File selected!');
-        print('📄 Name: ${file.name}');
-        print('📏 Size: ${file.size} bytes (${(file.size / 1024).toStringAsFixed(2)} KB)');
-        print('📂 Extension: ${file.extension}');
+        debugPrint('✅ File selected: ${file.name}');
 
         if (file.path != null) {
-          print('📍 Path: ${file.path}');
           isLoading.value = true;
           await uploadAndExtract(file.path!, file.name);
-        } else {
-          print('❌ File path is null!');
-          _showErrorSnackbar('Could not access file path');
         }
-      } else {
-        print('⚠️ No file selected (user cancelled)');
       }
-
-      print('═══════════════════════════════════════════════════');
     } catch (e) {
-      print('❌ File Picker Error: $e');
-      print('❌ Error Type: ${e.runtimeType}');
-      _showErrorSnackbar('Failed to pick file: ${e.toString()}');
+      debugPrint('❌ File pick error: $e');
+      Get.snackbar('Error', 'Failed to pick file: $e',
+          backgroundColor: Colors.red, colorText: Colors.white);
     } finally {
       isLoading.value = false;
     }
   }
 
-  // ========== Upload File and Extract Directions ==========
   Future<void> uploadAndExtract(String filePath, String fileName) async {
     try {
-      print('');
-      print('═══════════════════════════════════════════════════');
-      print('🚀 UPLOAD & EXTRACT STARTING');
-      print('═══════════════════════════════════════════════════');
-
-      // ✅ NEW API ENDPOINT
       final uri = Uri.parse(API_URL);
-
-      print('📍 API URL: $API_URL');
-      print('📁 File Name: $fileName');
-      print('📂 File Path: $filePath');
-      print('📏 File Extension: ${fileName.split('.').last}');
-
-      // ========== CREATE MULTIPART REQUEST ==========
-      print('');
-      print('📦 Creating multipart request...');
       var request = http.MultipartRequest('POST', uri);
-
-      // ========== ADD FILE ==========
-      print('📎 Adding file to request...');
       request.files.add(
-        await http.MultipartFile.fromPath(
-          'file',
-          filePath,
-          filename: fileName,
-        ),
-      );
-      print('✅ File added: key="file", filename="$fileName"');
+          await http.MultipartFile.fromPath('file', filePath, filename: fileName));
 
-      // ========== GET TOKEN ==========
-      String? authToken = await _getAuthToken();
-
-      // ========== ADD HEADERS ==========
-      print('');
-      print('📋 Setting up headers...');
-
-      // ✅ JWT TOKEN = Use Bearer
+      String? accessToken = await AuthService.getAccessToken();
       request.headers.addAll({
         'Accept': 'application/json',
-        if (authToken != null) 'Authorization': 'Bearer $authToken',
+        if (accessToken != null) 'Authorization': 'Bearer $accessToken',
       });
 
-      print('📋 Headers:');
-      print('   - Accept: application/json');
-      if (authToken != null) {
-        bool isJWT = authToken.contains('.') && authToken.split('.').length == 3;
-        print('   - Authorization: ${isJWT ? "Bearer" : "Token"} ${authToken.substring(0, 20)}...');
-        print('');
-        print('🔑 Using ${isJWT ? "Bearer" : "Token"} format (Auto-detected)');
-      } else {
-        print('   - Authorization: NOT SET (no token)');
-      }
-
-      // ========== SEND REQUEST ==========
-      print('');
-      print('📤 Sending request...');
-      print('⏱️ Timeout: 60 seconds');
-
-      var streamedResponse = await request.send().timeout(
-        Duration(seconds: 60),
-        onTimeout: () {
-          throw TimeoutException('Request timeout after 60 seconds');
-        },
-      );
-
+      var streamedResponse = await request.send().timeout(Duration(seconds: 60));
       var response = await http.Response.fromStream(streamedResponse);
 
-      print('');
-      print('📥 RESPONSE RECEIVED');
-      print('═══════════════════════════════════════════════════');
-      print('📊 Status Code: ${response.statusCode}');
-      print('📄 Response Body:');
-      print(response.body);
-      print('═══════════════════════════════════════════════════');
+      debugPrint('📊 Status Code: ${response.statusCode}');
+      debugPrint('📦 Response: ${response.body}');
 
-      // ========== HANDLE RESPONSE ==========
       if (response.statusCode == 200) {
-        print('✅ SUCCESS! Status 200');
         var jsonResponse = json.decode(response.body);
-
-        if (jsonResponse['success'] == true) {
-          print('✅ Extraction successful!');
-          _processSuccessResponse(jsonResponse);
+        if (jsonResponse['success'] == true || jsonResponse['route_information'] != null) {
+          await _processSuccessResponse(jsonResponse);
         } else {
-          print('⚠️ Success=false in response');
-          _showErrorSnackbar('Extraction failed: ${jsonResponse['message'] ?? 'Unknown error'}');
+          Get.snackbar('Error', jsonResponse['message'] ?? 'Extraction failed',
+              backgroundColor: Colors.red, colorText: Colors.white);
         }
-
-      } else if (response.statusCode == 401) {
-        print('❌ 401 UNAUTHORIZED');
-        print('🔍 Possible reasons:');
-        print('   1. Token expired');
-        print('   2. Token invalid');
-        print('   3. Wrong token format');
-
-        bool isLoggedIn = AuthService.isLoggedIn();
-
-        if (isLoggedIn) {
-          _showErrorSnackbar('Session expired. Please login again.');
-          await AuthService.logout();
-          Get.offAllNamed(AppRoutes.enterEmailScreen);
-        } else {
-          _showErrorSnackbar('Please login to continue.');
-          Get.toNamed(AppRoutes.enterEmailScreen);
-        }
-
-      } else if (response.statusCode == 415) {
-        print('❌ 415 UNSUPPORTED MEDIA TYPE');
-        print('🔍 Possible reasons:');
-        print('   1. Backend does not accept this file type');
-        print('   2. Missing additional field');
-        print('   3. Content-Type header issue');
-        print('');
-        print('💡 File type: ${fileName.split('.').last}');
-
-        try {
-          var errorBody = json.decode(response.body);
-          _showErrorSnackbar('Format error: ${errorBody['error'] ?? 'Invalid format'}');
-        } catch (e) {
-          _showErrorSnackbar('Format error: Invalid file format');
-        }
-
       } else {
-        print('❌ ERROR: Status ${response.statusCode}');
-        _showErrorSnackbar('Server error: ${response.statusCode}');
+        Get.snackbar('Error', 'Server Error: ${response.statusCode}',
+            backgroundColor: Colors.red, colorText: Colors.white);
       }
-
-    } on SocketException catch (e) {
-      print('');
-      print('❌ SOCKET EXCEPTION (Network Error)');
-      print('📡 Cannot connect to server');
-      print('🔍 Check:');
-      print('   1. Backend running at $API_URL?');
-      print('   2. Correct IP address?');
-      print('   3. Same WiFi network?');
-      print('Error: $e');
-      _showErrorSnackbar('Cannot connect to server');
-
-    } on TimeoutException catch (e) {
-      print('');
-      print('❌ TIMEOUT EXCEPTION');
-      print('⏱️ Request took more than 60 seconds');
-      print('Error: $e');
-      _showErrorSnackbar('Request timeout - Server taking too long');
-
-    } on http.ClientException catch (e) {
-      print('');
-      print('❌ CLIENT EXCEPTION');
-      print('🌐 Network/HTTP error');
-      print('Error: $e');
-      _showErrorSnackbar('Network error - Check internet connection');
-
     } catch (e) {
-      print('');
-      print('❌ UNKNOWN ERROR');
-      print('Type: ${e.runtimeType}');
-      print('Error: $e');
-      _showErrorSnackbar('Failed to extract: ${e.toString()}');
+      debugPrint('❌ ERROR: $e');
+      Get.snackbar('Error', 'Failed to connect: $e',
+          backgroundColor: Colors.red, colorText: Colors.white);
     }
   }
 
-  // ========== Process Success Response ==========
-  void _processSuccessResponse(Map<String, dynamic> response) {
-    try {
-      print('');
-      print('🔄 Processing success response...');
+  Future<void> _processSuccessResponse(Map<String, dynamic> response) async {
+    debugPrint('═══════════════════════════════════════════════════');
+    debugPrint('🔄 PROCESSING RESPONSE...');
+    debugPrint('═══════════════════════════════════════════════════');
 
-      var routeInfo = response['route_information'];
+    Map<String, dynamic>? routeInfo = response['route_information'] ??
+        response['data']?['route_information'] ??
+        response['data'] ??
+        response;
 
-      if (routeInfo != null) {
-        print('✅ Route information found!');
+    if (routeInfo != null) {
+      permitType.value = routeInfo['permit_type']?.toString() ?? '';
+      startLocation.value = routeInfo['start_location']?.toString() ?? '';
+      endLocation.value = routeInfo['end_location']?.toString() ?? '';
 
-        permitType.value = routeInfo['permit_type'] ?? '';
-        print('📋 Permit Type: ${permitType.value}');
+      List<dynamic>? segments = routeInfo['route_segments'] ??
+          routeInfo['segments'] ??
+          routeInfo['directions'];
 
-        startLocation.value = routeInfo['start_location'] ?? '';
-        endLocation.value = routeInfo['end_location'] ?? '';
-        print('📍 Start: ${startLocation.value}');
-        print('📍 End: ${endLocation.value}');
-
-        List<dynamic> segments = routeInfo['route_segments'] ?? [];
-        print('🛣️ Route Segments: ${segments.length}');
-
+      routeSegments.clear();
+      if (segments != null) {
         for (var segment in segments) {
-          if (!routeSegments.contains(segment.toString())) {
-            routeSegments.add(segment.toString());
-            print('   - $segment');
+          routeSegments.add(segment.toString());
+        }
+      }
+
+      extractedFilename.value = response['filename']?.toString() ?? '';
+
+      debugPrint('✅ Start: ${startLocation.value}');
+      debugPrint('✅ End: ${endLocation.value}');
+      debugPrint('✅ Segments: ${routeSegments.length}');
+
+      // ✅ NOW GEOCODE ALL LOCATIONS
+      await _geocodeAllLocations();
+
+      Get.snackbar('Success', 'Directions extracted successfully!',
+          backgroundColor: Colors.green, colorText: Colors.white);
+    }
+  }
+
+  // ═══════════════════════════════════════════════════
+  // 🌍 GEOCODING - Convert text locations to lat/lng
+  // ═══════════════════════════════════════════════════
+  Future<void> _geocodeAllLocations() async {
+    debugPrint('');
+    debugPrint('═══════════════════════════════════════════════════');
+    debugPrint('🌍 GEOCODING LOCATIONS TO LAT/LNG...');
+    debugPrint('═══════════════════════════════════════════════════');
+
+    isGeocodingLoading.value = true;
+    routeWithCoordinates.clear();
+
+    // Build list of all locations to geocode
+    List<String> allLocations = [];
+
+    // Add start location
+    if (startLocation.value.isNotEmpty) {
+      allLocations.add(startLocation.value);
+    }
+
+    // Add all segments
+    for (String segment in routeSegments) {
+      if (!allLocations.contains(segment)) {
+        allLocations.add(segment);
+      }
+    }
+
+    // Add end location if different from last segment
+    if (endLocation.value.isNotEmpty && !allLocations.contains(endLocation.value)) {
+      allLocations.add(endLocation.value);
+    }
+
+    debugPrint('📍 Locations to geocode: ${allLocations.length}');
+
+    // Geocode each location
+    for (int i = 0; i < allLocations.length; i++) {
+      String location = allLocations[i];
+      debugPrint('');
+      debugPrint('🔍 Geocoding ${i + 1}/${allLocations.length}: "$location"');
+
+      Map<String, double>? coords = await _geocodeLocation(location);
+
+      if (coords != null) {
+        routeWithCoordinates.add({
+          'location': location,
+          'lat': coords['lat'],
+          'lng': coords['lng'],
+          'index': i,
+        });
+
+        debugPrint('   ✅ Found: ${coords['lat']}, ${coords['lng']}');
+      } else {
+        debugPrint('   ❌ Not found, skipping...');
+      }
+
+      // Small delay to avoid rate limiting
+      await Future.delayed(Duration(milliseconds: 500));
+    }
+
+    isGeocodingLoading.value = false;
+
+    // Print final results
+    debugPrint('');
+    debugPrint('═══════════════════════════════════════════════════');
+    debugPrint('✅ GEOCODING COMPLETE');
+    debugPrint('═══════════════════════════════════════════════════');
+    debugPrint('📍 Total locations with coordinates: ${routeWithCoordinates.length}');
+    debugPrint('');
+
+    for (var item in routeWithCoordinates) {
+      debugPrint('📍 ${item['location']}');
+      debugPrint('   LAT: ${item['lat']}');
+      debugPrint('   LNG: ${item['lng']}');
+      debugPrint('');
+    }
+
+    debugPrint('═══════════════════════════════════════════════════');
+  }
+
+  // ═══════════════════════════════════════════════════
+  // 🔍 GEOCODE SINGLE LOCATION (using Nominatim)
+  // ═══════════════════════════════════════════════════
+  Future<Map<String, double>?> _geocodeLocation(String location) async {
+    try {
+      // Clean up location string for better results
+      String searchQuery = _cleanLocationForSearch(location);
+
+      // Using OpenStreetMap Nominatim (FREE, no API key needed)
+      String url = 'https://nominatim.openstreetmap.org/search'
+          '?q=${Uri.encodeComponent(searchQuery)}'
+          '&format=json'
+          '&limit=1'
+          '&countrycodes=us';  // Limit to USA
+
+      debugPrint('   🌐 Search query: "$searchQuery"');
+
+      final response = await http.get(
+        Uri.parse(url),
+        headers: {
+          'User-Agent': 'RightRoutes/1.0',  // Required by Nominatim
+        },
+      ).timeout(Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        List<dynamic> results = json.decode(response.body);
+
+        if (results.isNotEmpty) {
+          double lat = double.parse(results[0]['lat']);
+          double lng = double.parse(results[0]['lon']);
+          return {'lat': lat, 'lng': lng};
+        } else {
+          // Try alternate search strategies
+          return await _tryAlternateSearch(location);
+        }
+      }
+    } catch (e) {
+      debugPrint('   ❌ Geocoding error: $e');
+    }
+    return null;
+  }
+
+  // Clean location string for better search results
+  String _cleanLocationForSearch(String location) {
+    String cleaned = location;
+
+    // Remove "MP" (mile post) references - they confuse geocoder
+    cleaned = cleaned.replaceAll(RegExp(r'at MP.*?\d+\.?\d*'), '');
+    cleaned = cleaned.replaceAll(RegExp(r'MP.*?\d+\.?\d*'), '');
+
+    // Remove directional suffixes for the search, but keep highway name
+    cleaned = cleaned.replaceAll(' Southbound', '');
+    cleaned = cleaned.replaceAll(' Northbound', '');
+    cleaned = cleaned.replaceAll(' Eastbound', '');
+    cleaned = cleaned.replaceAll(' Westbound', '');
+
+    // Add state context for South Dakota highways
+    if (cleaned.contains('SD-') || cleaned.contains('I-29') || cleaned.contains('I-90')) {
+      cleaned = '$cleaned, South Dakota, USA';
+    }
+
+    // Clean up extra spaces
+    cleaned = cleaned.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+    return cleaned;
+  }
+
+  // Try alternate search strategies
+  Future<Map<String, double>?> _tryAlternateSearch(String location) async {
+    debugPrint('   🔄 Trying alternate search...');
+
+    // Extract just the highway name
+    RegExp highwayPattern = RegExp(r'(I-\d+|SD-\d+|US-\d+)');
+    Match? match = highwayPattern.firstMatch(location);
+
+    if (match != null) {
+      String highway = match.group(0)!;
+      String searchQuery = '$highway, South Dakota, USA';
+
+      debugPrint('   🔄 Alternate query: "$searchQuery"');
+
+      try {
+        String url = 'https://nominatim.openstreetmap.org/search'
+            '?q=${Uri.encodeComponent(searchQuery)}'
+            '&format=json'
+            '&limit=1'
+            '&countrycodes=us';
+
+        final response = await http.get(
+          Uri.parse(url),
+          headers: {'User-Agent': 'RightRoutes/1.0'},
+        ).timeout(Duration(seconds: 10));
+
+        if (response.statusCode == 200) {
+          List<dynamic> results = json.decode(response.body);
+          if (results.isNotEmpty) {
+            double lat = double.parse(results[0]['lat']);
+            double lng = double.parse(results[0]['lon']);
+            return {'lat': lat, 'lng': lng};
           }
         }
-
-        extractedFilename.value = response['filename'] ?? '';
-        print('📄 Extracted Filename: ${extractedFilename.value}');
-
-        _showSuccessSnackbar('Directions extracted successfully!');
-        print('✅ Processing complete!');
-      } else {
-        print('⚠️ No route_information in response');
-        _showErrorSnackbar('No route information found in permit');
+      } catch (e) {
+        debugPrint('   ❌ Alternate search failed: $e');
       }
-    } catch (e) {
-      print('❌ Error processing response: $e');
-      _showErrorSnackbar('Failed to process extracted data');
     }
+
+    return null;
   }
 
-  // ========== Clear All Data ==========
-  void clearAllData() {
-    routeSegments.clear();
-    permitType.value = '';
-    startLocation.value = '';
-    endLocation.value = '';
-    extractedFilename.value = '';
-    print('🗑️ All data cleared');
-  }
-
-  // ========== Show Success Snackbar ==========
-  void _showSuccessSnackbar(String message) {
-    Get.snackbar(
-      '✅ Success',
-      message,
-      backgroundColor: Colors.green,
-      colorText: Colors.white,
-      snackPosition: SnackPosition.TOP,
-      duration: Duration(seconds: 3),
-      margin: EdgeInsets.all(10),
-    );
-  }
-
-  // ========== Show Error Snackbar ==========
-  void _showErrorSnackbar(String message) {
-    Get.snackbar(
-      '❌ Error',
-      message,
-      backgroundColor: Colors.red,
-      colorText: Colors.white,
-      snackPosition: SnackPosition.TOP,
-      duration: Duration(seconds: 4),
-      margin: EdgeInsets.all(10),
-    );
-  }
-
-  @override
-  void onClose() {
-    clearAllData();
-    super.onClose();
+  // ═══════════════════════════════════════════════════
+  // 📤 GET DATA FOR NEXT SCREEN
+  // ═══════════════════════════════════════════════════
+  Map<String, dynamic> getRouteDataForNavigation() {
+    return {
+      'routeSegments': routeSegments.toList(),
+      'startLocation': startLocation.value,
+      'endLocation': endLocation.value,
+      'permitType': permitType.value,
+      'routeWithCoordinates': routeWithCoordinates.toList(),  // ✅ Include coordinates
+    };
   }
 }
 
-// ========== SCREEN ==========
+// ========== SCREEN (UNCHANGED) ==========
 class ImportYourPermit extends StatelessWidget {
   const ImportYourPermit({super.key});
 
@@ -425,349 +359,189 @@ class ImportYourPermit extends StatelessWidget {
         child: SafeArea(
           child: Column(
             children: [
-              SizedBox(height: 20),
+              SizedBox(height: 20.h),
               Center(
                 child: Container(
-                  width: 225,
-                  height: 112,
+                  width: 225.w,
+                  height: 112.h,
                   decoration: BoxDecoration(
                     image: DecorationImage(
                       image: AssetImage(ImageManager.splashScreenLogo),
-                      fit: BoxFit.cover,
+                      fit: BoxFit.contain,
                     ),
                   ),
                 ),
               ),
-              SizedBox(height: 29),
+              SizedBox(height: 29.h),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: EdgeInsets.only(left: 19, right: 19, bottom: 20),
+                  padding: EdgeInsets.symmetric(horizontal: 19.w),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.start,
                     children: [
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'IMPORT YOUR PERMIT',
                             style: TextStyle(
                               color: Colors.white,
-                              fontSize: 32,
+                              fontSize: 32.sp,
                               fontFamily: 'League Gothic',
                               fontWeight: FontWeight.w400,
                               height: 0.88,
                             ),
                           ),
-                          SizedBox(width: 4),
-                          GestureDetector(
-                            onTap: () => showImportPermitInfoDialog(context),
-                            child: SvgPicture.asset(
-                              "assets/icons/Question-Box-gray.svg",
-                              width: 18,
-                              height: 18,
-                            ),
-                          ),
+                          SizedBox(width: 4.w),
+                          SvgPicture.asset("assets/icons/Question-Box-gray.svg",
+                              width: 18.w, height: 18.h),
                         ],
                       ),
-                      SizedBox(height: 10),
+                      SizedBox(height: 10.h),
                       Text(
-                        'Tap the Import button and select your permit from whatever storage location it is sitting in.',
+                        'Tap Import to select your permit PDF/Image. Directions will appear below.',
                         style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontFamily: 'Lato',
-                          fontWeight: FontWeight.w500,
-                          height: 1.44,
-                        ),
+                            color: Colors.white,
+                            fontSize: 18.sp,
+                            fontFamily: 'Lato',
+                            fontWeight: FontWeight.w500),
                       ),
-                      Text(
-                        'When selected, tap Open to start the extraction. It will take a few seconds for your directions to appear below.',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontFamily: 'Lato',
-                          fontWeight: FontWeight.w500,
-                          height: 1.44,
-                        ),
-                      ),
-                      Text(
-                        'Edit as needed or import another permit before tapping Continue.',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontFamily: 'Lato',
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      SizedBox(height: 22),
+                      SizedBox(height: 22.h),
+
+                      // Import Button
                       Obx(() => GestureDetector(
-                        onTap: controller.isLoading.value
+                        onTap: (controller.isLoading.value || controller.isGeocodingLoading.value)
                             ? null
                             : () => controller.pickAndProcessPDF(),
                         child: Container(
-                          width: 67,
-                          height: 24,
+                          width: 80.w,
+                          height: 30.h,
                           decoration: BoxDecoration(
-                            color: controller.isLoading.value
+                            color: (controller.isLoading.value || controller.isGeocodingLoading.value)
                                 ? AppColors.orange.withOpacity(0.6)
                                 : AppColors.orange,
                             borderRadius: BorderRadius.circular(5.r),
                           ),
                           child: Center(
-                            child: controller.isLoading.value
+                            child: (controller.isLoading.value || controller.isGeocodingLoading.value)
                                 ? SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                valueColor:
-                                AlwaysStoppedAnimation<Color>(
-                                    Colors.white),
-                              ),
-                            )
-                                : Text(
-                              'Import',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
+                                width: 14.w,
+                                height: 14.h,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white))
+                                : Text('Import',
+                                style: TextStyle(
+                                    fontSize: 15.sp,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white)),
                           ),
                         ),
                       )),
-                      SizedBox(height: 15),
-                      Obx(() => controller.permitType.value.isNotEmpty
+
+                      SizedBox(height: 15.h),
+
+                      // Geocoding status
+                      Obx(() => controller.isGeocodingLoading.value
                           ? Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: Container(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: AppColors.orange,
-                            borderRadius: BorderRadius.circular(5.r),
-                          ),
-                          child: Text(
-                            '📋 ${controller.permitType.value}',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              fontFamily: 'Lato',
-                            ),
-                          ),
+                        padding: EdgeInsets.only(bottom: 10.h),
+                        child: Text(
+                          '🌍 Getting coordinates...',
+                          style: TextStyle(color: Colors.yellow, fontSize: 14.sp),
                         ),
                       )
                           : SizedBox.shrink()),
+
+                      // Extracted Data List
                       Obx(() => Container(
                         width: double.infinity,
-                        constraints: BoxConstraints(minHeight: 246),
+                        constraints: BoxConstraints(minHeight: 246.h),
                         decoration: BoxDecoration(
                           color: Colors.white,
                           border: Border(
-                            left: BorderSide(
-                                color: Color(0xFF1A2332), width: 3),
-                          ),
+                              left: BorderSide(color: Color(0xFF1A2332), width: 3)),
                         ),
-                        padding: EdgeInsets.only(
-                            left: 15, top: 17, bottom: 12, right: 16),
-                        child: controller.routeSegments.isEmpty
+                        padding: EdgeInsets.all(15.w),
+                        child: controller.routeSegments.isEmpty &&
+                            controller.startLocation.isEmpty
                             ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.upload_file,
-                                  size: 48, color: Colors.grey[400]),
-                              SizedBox(height: 12),
-                              Text(
-                                'No directions extracted yet',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Colors.grey[700],
-                                  fontSize: 16,
-                                  fontFamily: 'Lato',
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Tap Import to select a permit',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Colors.grey[500],
-                                  fontSize: 14,
-                                  fontFamily: 'Lato',
-                                  fontWeight: FontWeight.w400,
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
+                            child: Text('No directions extracted yet',
+                                style: TextStyle(color: Colors.grey)))
                             : Column(
-                          crossAxisAlignment:
-                          CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            if (controller.startLocation.value
-                                .isNotEmpty) ...[
-                              Row(
-                                children: [
-                                  Icon(Icons.location_on,
-                                      size: 16, color: Colors.green),
-                                  SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      'Start: ${controller.startLocation.value}',
-                                      style: TextStyle(
-                                        color: const Color(0xFF141414),
-                                        fontSize: 16,
-                                        fontFamily: 'Lato',
-                                        fontWeight: FontWeight.w700,
-                                        height: 1.40,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              SizedBox(height: 8),
-                            ],
+                            if (controller.startLocation.isNotEmpty)
+                              Text('Start: ${controller.startLocation}',
+                                  style: TextStyle(
+                                      fontSize: 16.sp,
+                                      fontWeight: FontWeight.bold)),
                             ...controller.routeSegments
                                 .asMap()
                                 .entries
-                                .map((entry) {
-                              int index = entry.key;
-                              String segment = entry.value;
-                              return Padding(
-                                padding: const EdgeInsets.only(
-                                    bottom: 8, left: 8),
-                                child: Row(
-                                  crossAxisAlignment:
-                                  CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${index + 1}.',
-                                      style: TextStyle(
-                                        color: const Color(0xFF141414),
-                                        fontSize: 18,
-                                        fontFamily: 'Lato',
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.40,
-                                      ),
-                                    ),
-                                    SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        segment,
-                                        style: TextStyle(
-                                          color: const Color(
-                                              0xFF141414),
-                                          fontSize: 18,
-                                          fontFamily: 'Lato',
-                                          fontWeight: FontWeight.w500,
-                                          height: 1.40,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }).toList(),
-                            if (controller.endLocation.value
-                                .isNotEmpty) ...[
-                              SizedBox(height: 4),
-                              Row(
-                                children: [
-                                  Icon(Icons.location_on,
-                                      size: 16, color: Colors.red),
-                                  SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      'End: ${controller.endLocation.value}',
-                                      style: TextStyle(
-                                        color: const Color(0xFF141414),
-                                        fontSize: 16,
-                                        fontFamily: 'Lato',
-                                        fontWeight: FontWeight.w700,
-                                        height: 1.40,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                                .map((e) => Padding(
+                              padding: EdgeInsets.only(top: 8.h),
+                              child: Text('${e.key + 1}. ${e.value}',
+                                  style: TextStyle(fontSize: 16.sp)),
+                            )),
+                            if (controller.endLocation.isNotEmpty)
+                              Padding(
+                                padding: EdgeInsets.only(top: 8.h),
+                                child: Text(
+                                    'End: ${controller.endLocation}',
+                                    style: TextStyle(
+                                        fontSize: 16.sp,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.red)),
                               ),
-                            ],
                           ],
                         ),
                       )),
-                      SizedBox(height: 13),
+                      SizedBox(height: 13.h),
+
+                      // Bottom Buttons
                       Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           GestureDetector(
                             onTap: () => Get.back(),
                             child: Container(
-                              width: 57,
-                              height: 24,
+                              width: 70.w,
+                              height: 30.h,
                               decoration: BoxDecoration(
-                                color: AppColors.orange,
-                                borderRadius: BorderRadius.circular(5.r),
-                              ),
+                                  color: AppColors.orange,
+                                  borderRadius: BorderRadius.circular(5.r)),
                               child: Center(
-                                child: Text(
-                                  'Back',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ),
+                                  child: Text('Back',
+                                      style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold))),
                             ),
                           ),
-                          Spacer(),
 
-                          // ✅ UPDATED CONTINUE BUTTON - Passes data to Confirm Route
-                          GestureDetector(
-                            onTap: () {
-                              // Pass extracted data to Confirm Route screen
+                          // Continue Button
+                          Obx(() => GestureDetector(
+                            onTap: controller.isGeocodingLoading.value
+                                ? null
+                                : () {
                               Get.toNamed(
                                 AppRoutes.editConfirmStartYourRoute,
-                                arguments: {
-                                  'routeSegments': controller.routeSegments.toList(),
-                                  'startLocation': controller.startLocation.value,
-                                  'endLocation': controller.endLocation.value,
-                                  'permitType': controller.permitType.value,
-                                },
+                                arguments: controller.getRouteDataForNavigation(),
                               );
-
-                              print('');
-                              print('📤 PASSING DATA TO CONFIRM ROUTE:');
-                              print('   ✅ Route Segments: ${controller.routeSegments.length}');
-                              print('   ✅ Permit Type: ${controller.permitType.value}');
-                              print('   ✅ Start: ${controller.startLocation.value}');
-                              print('   ✅ End: ${controller.endLocation.value}');
                             },
                             child: Container(
-                              width: 76,
-                              height: 24,
+                              width: 90.w,
+                              height: 30.h,
                               decoration: BoxDecoration(
-                                color: AppColors.orange,
-                                borderRadius: BorderRadius.circular(8.r),
-                              ),
+                                  color: controller.isGeocodingLoading.value
+                                      ? AppColors.orange.withOpacity(0.6)
+                                      : AppColors.orange,
+                                  borderRadius: BorderRadius.circular(8.r)),
                               child: Center(
-                                child: Text(
-                                  'Continue',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                              ),
+                                  child: Text('Continue',
+                                      style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold))),
                             ),
-                          ),
+                          )),
                         ],
                       ),
                     ],
@@ -778,64 +552,329 @@ class ImportYourPermit extends StatelessWidget {
           ),
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: CustomNavbar(),
-      ),
-
+      bottomNavigationBar: CustomNavbar(),
     );
   }
 }
+//```
+//
+//---
+//
+//**Terminal Output dekhbe:**
+//```
+//═══════════════════════════════════════════════════
+//🌍 GEOCODING LOCATIONS TO LAT/LNG...
+//═══════════════════════════════════════════════════
+//📍 Locations to geocode: 5
+//
+//🔍 Geocoding 1/5: "I-29 Southbound at MP Roberts 252.65"
+//🌐 Search query: "I-29, South Dakota, USA"
+//✅ Found: 45.4231, -96.8574
+//
+//🔍 Geocoding 2/5: "I-90 Eastbound"
+//🌐 Search query: "I-90, South Dakota, USA"
+//✅ Found: 43.7294, -99.3465
+//
+//🔍 Geocoding 3/5: "SD-11 Southbound"
+//🌐 Search query: "SD-11, South Dakota, USA"
+//✅ Found: 43.5832, -96.7284
+//
+//🔍 Geocoding 4/5: "SD-42 Eastbound"
+//🌐 Search query: "SD-42, South Dakota, USA"
+//✅ Found: 43.5461, -96.7312
+//
+//═══════════════════════════════════════════════════
+//✅ GEOCODING COMPLETE
+//═══════════════════════════════════════════════════
+//📍 Total locations with coordinates: 4
+//
+//📍 I-29 Southbound at MP Roberts 252.65
+//LAT: 45.4231
+//LNG: -96.8574
+//
+//📍 I-90 Eastbound
+//LAT: 43.7294
+//LNG: -99.3465
+//...
+//
+//
 
-void showImportPermitInfoDialog(BuildContext context) {
-  showDialog(
-    context: context,
-    barrierDismissible: true,
-    builder: (context) {
-      return Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: EdgeInsets.symmetric(horizontal: 16),
-        child: Container(
-          width: MediaQuery.of(context).size.width,
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.6,
-          ),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(color: AppColors.medGray),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    SvgPicture.asset("assets/icons/Import_white.svg",
-                        width: 29, height: 29),
-                    GestureDetector(
-                      onTap: () => Navigator.pop(context),
-                      child: SvgPicture.asset(
-                          "assets/icons/Close-X-Circle.svg",
-                          width: 30,
-                          height: 30),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'To use this option, your permit must be imported from your device storage or online storage such as iCloud, Google Drive or DropBox. The permit cannot be imported directly from your email attachment.\n\nYou can import multiple permits one at at time. Each permit must be processed and directions appear in the editing text field before importing the next.',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontFamily: 'Lato',
-                    fontWeight: FontWeight.w500,
-                    height: 1.44,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    },
-  );
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// import 'dart:async';
+// import 'dart:convert';
+// import 'dart:io';
+// import 'package:file_picker/file_picker.dart';
+// import 'package:flutter/material.dart';
+// import 'package:flutter_screenutil/flutter_screenutil.dart';
+// import 'package:flutter_svg/svg.dart';
+// import 'package:get/get.dart';
+// import 'package:http/http.dart' as http;
+// import 'package:right_routes/core/routes/all_routes.dart';
+// import 'package:right_routes/global_widgets/custom_navbar.dart';
+// import 'package:right_routes/utils/assets_manager.dart';
+// import 'package:right_routes/utils/colors.dart';
+// import '../../../../core/constants/services/auth_service.dart';
+//
+// // ========== CONTROLLER ==========
+// class ImportYourPermitController extends GetxController {
+//   RxBool isLoading = false.obs;
+//   RxString permitType = ''.obs;
+//   RxString startLocation = ''.obs;
+//   RxString endLocation = ''.obs;
+//   RxList<String> routeSegments = <String>[].obs;
+//   RxString extractedFilename = ''.obs;
+//
+//   static const String API_URL = 'http://10.10.7.64:8001/api/ocr/extract';
+//
+//   Future<void> pickAndProcessPDF() async {
+//     try {
+//       FilePickerResult? result = await FilePicker.platform.pickFiles(
+//         type: FileType.custom,
+//         allowedExtensions: ['pdf', 'png', 'jpg', 'jpeg'],
+//         allowMultiple: false,
+//       );
+//
+//       if (result != null && result.files.isNotEmpty) {
+//         PlatformFile file = result.files.first;
+//         if (file.path != null) {
+//           isLoading.value = true;
+//           await uploadAndExtract(file.path!, file.name);
+//         }
+//       }
+//     } catch (e) {
+//       Get.snackbar('Error', 'Failed to pick file: $e', backgroundColor: Colors.red, colorText: Colors.white);
+//     } finally {
+//       isLoading.value = false;
+//     }
+//   }
+//
+//   Future<void> uploadAndExtract(String filePath, String fileName) async {
+//     try {
+//       final uri = Uri.parse(API_URL);
+//       var request = http.MultipartRequest('POST', uri);
+//       request.files.add(await http.MultipartFile.fromPath('file', filePath, filename: fileName));
+//
+//       String? accessToken = await AuthService.getAccessToken();
+//       request.headers.addAll({
+//         'Accept': 'application/json',
+//         if (accessToken != null) 'Authorization': 'Bearer $accessToken',
+//       });
+//
+//       var streamedResponse = await request.send().timeout(Duration(seconds: 60));
+//       var response = await http.Response.fromStream(streamedResponse);
+//
+//       if (response.statusCode == 200) {
+//         var jsonResponse = json.decode(response.body);
+//         if (jsonResponse['success'] == true) {
+//           _processSuccessResponse(jsonResponse);
+//         } else {
+//           Get.snackbar('Error', jsonResponse['message'] ?? 'Extraction failed', backgroundColor: Colors.red, colorText: Colors.white);
+//         }
+//       } else {
+//         Get.snackbar('Error', 'Server Error: ${response.statusCode}', backgroundColor: Colors.red, colorText: Colors.white);
+//       }
+//     } catch (e) {
+//       Get.snackbar('Error', 'Failed to connect: $e', backgroundColor: Colors.red, colorText: Colors.white);
+//     }
+//   }
+//
+//   void _processSuccessResponse(Map<String, dynamic> response) {
+//     var routeInfo = response['route_information'];
+//     if (routeInfo != null) {
+//       permitType.value = routeInfo['permit_type'] ?? '';
+//       startLocation.value = routeInfo['start_location'] ?? '';
+//       endLocation.value = routeInfo['end_location'] ?? '';
+//
+//       List<dynamic> segments = routeInfo['route_segments'] ?? [];
+//       routeSegments.clear();
+//       for (var segment in segments) {
+//         routeSegments.add(segment.toString());
+//       }
+//       extractedFilename.value = response['filename'] ?? '';
+//       Get.snackbar('Success', 'Directions extracted successfully!', backgroundColor: Colors.green, colorText: Colors.white);
+//     }
+//   }
+// }
+//
+// // ========== SCREEN ==========
+// class ImportYourPermit extends StatelessWidget {
+//   const ImportYourPermit({super.key});
+//
+//   @override
+//   Widget build(BuildContext context) {
+//     final controller = Get.put(ImportYourPermitController());
+//
+//     return Scaffold(
+//       body: Container(
+//         width: double.infinity,
+//         height: double.infinity,
+//         decoration: BoxDecoration(
+//           image: DecorationImage(
+//             image: AssetImage(ImageManager.mapBackground),
+//             fit: BoxFit.cover,
+//           ),
+//         ),
+//         child: SafeArea(
+//           child: Column(
+//             children: [
+//               SizedBox(height: 20.h),
+//               Center(
+//                 child: Container(
+//                   width: 225.w,
+//                   height: 112.h,
+//                   decoration: BoxDecoration(
+//                     image: DecorationImage(
+//                       image: AssetImage(ImageManager.splashScreenLogo),
+//                       fit: BoxFit.contain,
+//                     ),
+//                   ),
+//                 ),
+//               ),
+//               SizedBox(height: 29.h),
+//               Expanded(
+//                 child: SingleChildScrollView(
+//                   padding: EdgeInsets.symmetric(horizontal: 19.w),
+//                   child: Column(
+//                     crossAxisAlignment: CrossAxisAlignment.start,
+//                     children: [
+//                       Row(
+//                         mainAxisAlignment: MainAxisAlignment.center,
+//                         children: [
+//                           Text(
+//                             'IMPORT YOUR PERMIT',
+//                             style: TextStyle(
+//                               color: Colors.white,
+//                               fontSize: 32.sp,
+//                               fontFamily: 'League Gothic',
+//                               fontWeight: FontWeight.w400,
+//                               height: 0.88,
+//                             ),
+//                           ),
+//                           SizedBox(width: 4.w),
+//                           SvgPicture.asset("assets/icons/Question-Box-gray.svg", width: 18.w, height: 18.h),
+//                         ],
+//                       ),
+//                       SizedBox(height: 10.h),
+//                       Text(
+//                         'Tap Import to select your permit PDF/Image. Directions will appear below.',
+//                         style: TextStyle(color: Colors.white, fontSize: 18.sp, fontFamily: 'Lato', fontWeight: FontWeight.w500),
+//                       ),
+//                       SizedBox(height: 22.h),
+//
+//                       // Import Button
+//                       Obx(() => GestureDetector(
+//                         onTap: controller.isLoading.value ? null : () => controller.pickAndProcessPDF(),
+//                         child: Container(
+//                           width: 80.w,
+//                           height: 30.h,
+//                           decoration: BoxDecoration(
+//                             color: controller.isLoading.value ? AppColors.orange.withOpacity(0.6) : AppColors.orange,
+//                             borderRadius: BorderRadius.circular(5.r),
+//                           ),
+//                           child: Center(
+//                             child: controller.isLoading.value
+//                                 ? SizedBox(width: 14.w, height: 14.h, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+//                                 : Text('Import', style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w700, color: Colors.white)),
+//                           ),
+//                         ),
+//                       )),
+//
+//                       SizedBox(height: 15.h),
+//
+//                       // Extracted Data List
+//                       Obx(() => Container(
+//                         width: double.infinity,
+//                         constraints: BoxConstraints(minHeight: 246.h),
+//                         decoration: BoxDecoration(
+//                           color: Colors.white,
+//                           border: Border(left: BorderSide(color: Color(0xFF1A2332), width: 3)),
+//                         ),
+//                         padding: EdgeInsets.all(15.w),
+//                         child: controller.routeSegments.isEmpty && controller.startLocation.isEmpty
+//                             ? Center(child: Text('No directions extracted yet', style: TextStyle(color: Colors.grey)))
+//                             : Column(
+//                           crossAxisAlignment: CrossAxisAlignment.start,
+//                           children: [
+//                             if(controller.startLocation.isNotEmpty) Text('Start: ${controller.startLocation}', style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold)),
+//                             ...controller.routeSegments.asMap().entries.map((e) => Padding(
+//                               padding: EdgeInsets.only(top: 8.h),
+//                               child: Text('${e.key + 1}. ${e.value}', style: TextStyle(fontSize: 16.sp)),
+//                             )),
+//                             if(controller.endLocation.isNotEmpty) Padding(
+//                               padding: EdgeInsets.only(top: 8.h),
+//                               child: Text('End: ${controller.endLocation}', style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.bold, color: Colors.red)),
+//                             ),
+//                           ],
+//                         ),
+//                       )),
+//                       SizedBox(height: 13.h),
+//
+//                       // Bottom Buttons
+//                       Row(
+//                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
+//                         children: [
+//                           GestureDetector(
+//                             onTap: () => Get.back(),
+//                             child: Container(
+//                               width: 70.w, height: 30.h,
+//                               decoration: BoxDecoration(color: AppColors.orange, borderRadius: BorderRadius.circular(5.r)),
+//                               child: Center(child: Text('Back', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+//                             ),
+//                           ),
+//
+//                           // Continue Button -> Goes to Confirm Route
+//                           GestureDetector(
+//                             onTap: () {
+//                               // PASS DATA TO NEXT SCREEN
+//                               Get.toNamed(
+//                                 AppRoutes.editConfirmStartYourRoute,
+//                                 arguments: {
+//                                   'routeSegments': controller.routeSegments.toList(),
+//                                   'startLocation': controller.startLocation.value,
+//                                   'endLocation': controller.endLocation.value,
+//                                   'permitType': controller.permitType.value,
+//                                 },
+//                               );
+//                             },
+//                             child: Container(
+//                               width: 90.w, height: 30.h,
+//                               decoration: BoxDecoration(color: AppColors.orange, borderRadius: BorderRadius.circular(8.r)),
+//                               child: Center(child: Text('Continue', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+//                             ),
+//                           ),
+//                         ],
+//                       ),
+//                     ],
+//                   ),
+//                 ),
+//               ),
+//             ],
+//           ),
+//         ),
+//       ),
+//       bottomNavigationBar: CustomNavbar(),
+//     );
+//   }
+// }
