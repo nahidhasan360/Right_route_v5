@@ -1,10 +1,11 @@
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../../../core/constants/services/auth_service.dart';
+import '../../../core/constants/api_config/api_config.dart';
 
 class ChangeEmailService {
   // 🔥 Base URL
-  static const String baseUrl = 'http://10.10.7.19:8000';
+  // static const String baseUrl = 'http://10.10.7.19:8000';
 
   // 🔥 Change Email API Call
   static Future<Map<String, dynamic>> changeEmail(String newEmail) async {
@@ -15,13 +16,13 @@ class ChangeEmailService {
       print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
       print('📤 API REQUEST');
       print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      print('🌐 URL: $baseUrl/auth/change-email/');
+      print('🌐 URL: ${ApiConfig.fullChangeEmailUrl}');
       print('📧 New Email: $newEmail');
       print('🔑 Token: ${token ?? "❌ No token found"}');
       print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 
       final response = await http.post(
-        Uri.parse('$baseUrl/auth/change-email/'),
+        Uri.parse(ApiConfig.fullChangeEmailUrl),
         headers: {
           'Content-Type': 'application/json',
           if (token != null) 'Authorization': 'Bearer $token',

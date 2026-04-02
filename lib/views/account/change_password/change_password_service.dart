@@ -1,10 +1,11 @@
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import '../../../core/constants/services/auth_service.dart';
+import '../../../core/constants/api_config/api_config.dart';
 
 class ChangePasswordService {
   // 🔥 Base URL
-  static const String baseUrl = 'http://10.10.7.19:8000';
+  // static const String baseUrl = 'http://10.10.7.19:8000';
 
   // 🔥 Change Password API Call
   static Future<Map<String, dynamic>> changePassword(String newPassword) async {
@@ -15,13 +16,13 @@ class ChangePasswordService {
       print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
       print('📤 API REQUEST - CHANGE PASSWORD');
       print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      print('🌐 URL: $baseUrl/auth/change-password/');
+      print('🌐 URL: ${ApiConfig.fullChangePasswordUrl}');
       print('🔐 New Password: ${newPassword.replaceAll(RegExp(r'.'), '*')}'); // Hidden
       print('🔑 Token: ${token ?? "❌ No token found"}');
       print('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 
       final response = await http.post(
-        Uri.parse('$baseUrl/auth/change-password/'),
+        Uri.parse(ApiConfig.fullChangePasswordUrl),
         headers: {
           'Content-Type': 'application/json',
           if (token != null) 'Authorization': 'Bearer $token',

@@ -178,6 +178,10 @@ class LoginController extends GetxController {
     }
 
     if (emailToken.value.isEmpty) {
+      emailToken.value = await AuthService.getEmailToken() ?? '';
+    }
+
+    if (emailToken.value.isEmpty) {
       Get.snackbar(
         'Error',
         'Email token missing. Please verify email again.',

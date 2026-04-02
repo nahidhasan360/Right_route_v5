@@ -46,7 +46,12 @@ class _DriveRouteMapState extends State<DriveRouteMap>
   int _selectedPinIndex = -1;
   bool _iconsLoaded = false;
 
-  // ✅ Double tap detection
+  // GPS navigation state
+  bool _hasRealGPS = false;
+  double _metersSinceLastRedraw = 0;
+  static const double _redrawEveryMeters = 150;
+
+  // Double tap detection
   DateTime? _lastTapTime;
   int? _lastTappedIndex;
 
@@ -92,11 +97,9 @@ class _DriveRouteMapState extends State<DriveRouteMap>
       _waypointNames.add('Waypoint ${i + 1}');
     }
 
-    // Set initial vehicle position
-    if (_waypointPositions.isNotEmpty) {
-      _vehicleLat = _waypointPositions[0].latitude;
-      _vehicleLng = _waypointPositions[0].longitude;
-    }
+    // ✅ Vehicle always starts at current GPS location, NOT at first waypoint
+    // _vehicleLat / _vehicleLng stay as default (Dhaka) until GPS kicks in
+    // _getCurrentLocation() will update it immediately after map loads
   }
 
   Future<void> _initTTS() async {
@@ -210,16 +213,51 @@ class _DriveRouteMapState extends State<DriveRouteMap>
         _targetBearing = initialBearing;
         _previousLat = position.latitude;
         _previousLng = position.longitude;
+        _hasRealGPS = true; // real GPS fix obtained
       });
-      await Future.delayed(Duration(milliseconds: 500));
-      _mapController?.animateCamera(
-        CameraUpdate.newLatLngZoom(LatLng(_vehicleLat, _vehicleLng), 14.0),
-        duration: Duration(milliseconds: 1000),
-      );
-      _speak("Navigation started");
+
+      // Redraw route: now currentGPS → permitStart → ... → permitEnd
+      await _drawRoute();
+
+      // Fit camera to show the full route
+      await _fitCameraToFullRoute();
+
+      _speak('Navigation started');
     } catch (e) {
-      print('❌ Location error: $e');
+      debugPrint('Location error: $e');
     }
+  }
+
+  /// Fit camera to show current GPS + all permit waypoints.
+  Future<void> _fitCameraToFullRoute() async {
+    if (_mapController == null) return;
+    final allPoints = [
+      if (_hasRealGPS) LatLng(_vehicleLat, _vehicleLng),
+      ..._waypointPositions,
+    ];
+    if (allPoints.isEmpty) return;
+    if (allPoints.length == 1) {
+      _mapController!.animateCamera(
+        CameraUpdate.newLatLngZoom(allPoints[0], 14.0),
+        duration: Duration(milliseconds: 800),
+      );
+      return;
+    }
+    double minLat = allPoints.map((p) => p.latitude).reduce((a, b) => a < b ? a : b);
+    double maxLat = allPoints.map((p) => p.latitude).reduce((a, b) => a > b ? a : b);
+    double minLng = allPoints.map((p) => p.longitude).reduce((a, b) => a < b ? a : b);
+    double maxLng = allPoints.map((p) => p.longitude).reduce((a, b) => a > b ? a : b);
+    double latPad = ((maxLat - minLat) * 0.12).clamp(0.005, 5.0);
+    double lngPad = ((maxLng - minLng) * 0.12).clamp(0.005, 5.0);
+    _mapController!.animateCamera(
+      CameraUpdate.newLatLngBounds(
+        LatLngBounds(
+          southwest: LatLng(minLat - latPad, minLng - lngPad),
+          northeast: LatLng(maxLat + latPad, maxLng + lngPad),
+        ),
+        left: 50, top: 80, right: 50, bottom: 80,
+      ),
+    );
   }
 
   void _startTracking() {
@@ -229,53 +267,65 @@ class _DriveRouteMapState extends State<DriveRouteMap>
         distanceFilter: 2,
       ),
     ).listen((position) {
+      // ── Bearing calculation ──────────────────────────────────
       double newBearing = _vehicleBearing;
       if (position.heading >= 0) {
         newBearing = position.heading;
       } else if (_previousLat != null && _previousLng != null) {
-        double distance = Geolocator.distanceBetween(
-          _previousLat!,
-          _previousLng!,
-          position.latitude,
-          position.longitude,
+        double moveDist = Geolocator.distanceBetween(
+          _previousLat!, _previousLng!,
+          position.latitude, position.longitude,
         );
-        if (distance > 3) {
+        if (moveDist > 3) {
           newBearing = _calculateBearing(
-            _previousLat!,
-            _previousLng!,
-            position.latitude,
-            position.longitude,
+            _previousLat!, _previousLng!,
+            position.latitude, position.longitude,
           );
         }
       }
       _updateBearing(newBearing);
+
+      // ── Accumulate distance for route redraw ─────────────────
+      if (_previousLat != null && _previousLng != null) {
+        _metersSinceLastRedraw += Geolocator.distanceBetween(
+          _previousLat!, _previousLng!,
+          position.latitude, position.longitude,
+        );
+      }
+
       setState(() {
         _vehicleLat = position.latitude;
         _vehicleLng = position.longitude;
         _previousLat = position.latitude;
         _previousLng = position.longitude;
+        _hasRealGPS = true;
       });
       _updateVehicleMarker();
 
-      // Check waypoint proximity for TTS
+      // ── TTS: approaching waypoint ────────────────────────────
       for (int i = 0; i < _waypointPositions.length; i++) {
-        double distance = Geolocator.distanceBetween(
-          _vehicleLat,
-          _vehicleLng,
-          _waypointPositions[i].latitude,
-          _waypointPositions[i].longitude,
+        double dist = Geolocator.distanceBetween(
+          _vehicleLat, _vehicleLng,
+          _waypointPositions[i].latitude, _waypointPositions[i].longitude,
         );
-        if (distance < 50) {
-          _speak("Approaching waypoint ${i + 1}");
+        if (dist < 50) {
+          _speak('Approaching waypoint ${i + 1}');
           break;
         }
       }
 
+      // ── Smooth camera follow ─────────────────────────────────
       if (_isTracking && _mapController != null) {
         _mapController!.animateCamera(
           CameraUpdate.newLatLng(LatLng(_vehicleLat, _vehicleLng)),
-          duration: Duration(milliseconds: 500),
+          duration: Duration(milliseconds: 400),
         );
+      }
+
+      // ── Redraw route from new position every 150 m ───────────
+      if (_metersSinceLastRedraw >= _redrawEveryMeters) {
+        _metersSinceLastRedraw = 0;
+        _drawRoute(); // async fire-and-forget
       }
     });
   }
@@ -507,39 +557,46 @@ class _DriveRouteMapState extends State<DriveRouteMap>
     await _ensureVehicleSymbol();
   }
 
-  // ✅ Ensure vehicle symbol exists
+  // ✅ Ensure vehicle symbol exists — strictly only ONE at all times
   Future<void> _ensureVehicleSymbol() async {
     if (_mapController == null) return;
+    // If already exists, do nothing — prevents duplicate
+    if (_vehicleSymbol != null) return;
 
-    // Check if vehicle symbol still exists, if not recreate it
-    if (_vehicleSymbol == null) {
-      try {
-        _vehicleSymbol = await _mapController!.addSymbol(
-          SymbolOptions(
-            geometry: LatLng(_vehicleLat, _vehicleLng),
-            iconImage: 'car-icon',
-            iconSize: 0.6,
-            iconRotate: _vehicleBearing,
-            iconAnchor: 'center',
-          ),
-        );
-      } catch (e) {
-        debugPrint('Vehicle symbol error: $e');
-      }
+    try {
+      _vehicleSymbol = await _mapController!.addSymbol(
+        SymbolOptions(
+          geometry: LatLng(_vehicleLat, _vehicleLng),
+          iconImage: 'car-icon',
+          iconSize: 0.6,
+          iconRotate: _vehicleBearing,
+          iconAnchor: 'center',
+        ),
+      );
+    } catch (e) {
+      debugPrint('Vehicle symbol error: $e');
     }
   }
 
   // ═══════════════════════════════════════════════════════════
-  // ✅ DRAW ROUTE LINE (PRESERVE SYMBOLS)
+  // DRAW ROUTE: currentGPS → permitStart → ... → permitEnd
   // ═══════════════════════════════════════════════════════════
 
   Future<void> _drawRoute() async {
-    if (_mapController == null || _waypointPositions.length < 2) {
+    if (_mapController == null) return;
+
+    // Full point list: prepend current GPS position when we have a real fix
+    final List<LatLng> allPoints = [
+      if (_hasRealGPS) LatLng(_vehicleLat, _vehicleLng),
+      ..._waypointPositions,
+    ];
+
+    if (allPoints.length < 2) {
       setState(() => _distance = '0.0 miles');
       return;
     }
 
-    // ✅ Only remove route line, NOT symbols
+    // Remove old route line (preserve waypoint symbols)
     if (_routeLine != null) {
       try {
         await _mapController!.removeLine(_routeLine!);
@@ -550,10 +607,11 @@ class _DriveRouteMapState extends State<DriveRouteMap>
     }
 
     try {
-      final coords = _waypointPositions.map((p) => '${p.longitude},${p.latitude}').join(';');
-      final res = await http.get(Uri.parse(
-          'https://router.project-osrm.org/route/v1/driving/$coords?overview=full&geometries=geojson'
-      )).timeout(Duration(seconds: 12));
+      // Build OSRM coordinate string using ALL points (GPS + permit waypoints)
+      final coords = allPoints.map((p) => '${p.longitude},${p.latitude}').join(';');
+      final res = await http.get(
+        Uri.parse('https://router.project-osrm.org/route/v1/driving/$coords?overview=full&geometries=geojson'),
+      ).timeout(Duration(seconds: 15));
 
       if (res.statusCode == 200) {
         final data = json.decode(res.body);
@@ -573,20 +631,26 @@ class _DriveRouteMapState extends State<DriveRouteMap>
             lineWidth: 6.0,
             lineOpacity: 0.9,
           ));
+          debugPrint('Route drawn: ${allPoints.length} pts, $_distance');
           return;
         }
       }
     } catch (e) {
-      debugPrint('Route error: $e');
+      debugPrint('OSRM error: $e');
     }
 
-    // Fallback straight line
-    _routeLine = await _mapController!.addLine(LineOptions(
-      geometry: _waypointPositions,
-      lineColor: '#FF6B35',
-      lineWidth: 5.0,
-      lineOpacity: 0.8,
-    ));
+    // Fallback: straight-line through all points
+    debugPrint('Route fallback to straight line');
+    try {
+      _routeLine = await _mapController!.addLine(LineOptions(
+        geometry: allPoints,
+        lineColor: '#FF6B35',
+        lineWidth: 5.0,
+        lineOpacity: 0.8,
+      ));
+    } catch (e) {
+      debugPrint('Fallback line error: $e');
+    }
   }
 
   @override
@@ -627,19 +691,23 @@ class _DriveRouteMapState extends State<DriveRouteMap>
               // Draw route
               await _drawRoute();
 
-              // Add waypoint symbols
+              // Add waypoint symbols (this will NOT add vehicle — _vehicleSymbol is null here)
               await _updateWaypointSymbols();
 
-              // Add vehicle symbol
-              _vehicleSymbol = await _mapController?.addSymbol(
-                SymbolOptions(
-                  geometry: LatLng(_vehicleLat, _vehicleLng),
-                  iconImage: 'car-icon',
-                  iconSize: 0.6,
-                  iconRotate: _vehicleBearing,
-                  iconAnchor: 'center',
-                ),
-              );
+              // ✅ Add ONE vehicle symbol at current GPS position
+              // Note: _vehicleLat/_vehicleLng will have been updated by _getCurrentLocation()
+              // if it resolved before style loaded. Otherwise it updates via _updateVehicleMarker().
+              if (_vehicleSymbol == null) {
+                _vehicleSymbol = await _mapController?.addSymbol(
+                  SymbolOptions(
+                    geometry: LatLng(_vehicleLat, _vehicleLng),
+                    iconImage: 'car-icon',
+                    iconSize: 0.6,
+                    iconRotate: _vehicleBearing,
+                    iconAnchor: 'center',
+                  ),
+                );
+              }
             },
             onMapClick: (_, latLng) => _onMapClick(latLng),
             myLocationEnabled: false,

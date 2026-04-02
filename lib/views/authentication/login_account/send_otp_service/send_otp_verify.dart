@@ -1,13 +1,9 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../../../core/constants/services/auth_service.dart';
+import '../../../../core/constants/api_config/api_config.dart';
 
 class TroubleLoginOtpVerifyService {
-
-  static const String baseUrl = 'http://10.10.7.19:8000';
-
-  // API Endpoint
-  static const String verifyOtpEndpoint = '$baseUrl/auth/request-otp/';
 
   // ═══════════════════════════════════════════════════════════
   // ✅ VERIFY OTP (Trouble Login)
@@ -44,13 +40,13 @@ class TroubleLoginOtpVerifyService {
         'otp': otp,
       });
 
-      print('📍 Endpoint: $verifyOtpEndpoint');
+      print('📍 Endpoint: ${ApiConfig.fullVerifyOtpUrl}');
       print('📋 Headers: ${headers.keys.join(", ")}');
       print('📋 Request Body: $body');
 
       // Make API call
       final response = await http.post(
-        Uri.parse(verifyOtpEndpoint),
+        Uri.parse(ApiConfig.fullVerifyOtpUrl),
         headers: headers,
         body: body,
       );
@@ -69,7 +65,7 @@ class TroubleLoginOtpVerifyService {
           response.body.trim().startsWith('<html')) {
         print('❌ ERROR: Server returned HTML instead of JSON');
         print('❌ Status Code: ${response.statusCode}');
-        print('❌ Endpoint used: $verifyOtpEndpoint');
+        print('❌ Endpoint used: ${ApiConfig.fullVerifyOtpUrl}');
         print('═══════════════════════════════════════════════════');
         print('');
 

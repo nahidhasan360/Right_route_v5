@@ -1,14 +1,13 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../../../core/constants/services/auth_service.dart';
+import '../../../../core/constants/api_config/api_config.dart';
 
 /// ═══════════════════════════════════════════════════════════
 /// TroubleLoginOtpService - Send OTP for Trouble Login
 /// ✅ FIXED: All endpoints have trailing slash (/)
 /// ═══════════════════════════════════════════════════════════
 class TroubleLoginOtpService {
-  static const String baseUrl = 'http://10.10.7.19:8000';
-
   // ═══════════════════════════════════════════════════════════
   // 📤 SEND OTP - ✅ WITH TRAILING SLASH
   // ═══════════════════════════════════════════════════════════
@@ -18,7 +17,7 @@ class TroubleLoginOtpService {
   }) async {
     try {
       // ✅ IMPORTANT: Trailing slash added
-      final url = Uri.parse('$baseUrl/auth/request-otp/');
+      final url = Uri.parse(ApiConfig.fullRequestOtpUrl);
 
       print('');
       print('═══════════════════════════════════════════════════');
@@ -126,7 +125,7 @@ class TroubleLoginOtpService {
   }) async {
     try {
       // ✅ IMPORTANT: Trailing slash added
-      final url = Uri.parse('$baseUrl/auth/verify-otp/');
+      final url = Uri.parse(ApiConfig.fullVerifyOtpUrl);
 
       print('');
       print('═══════════════════════════════════════════════════');

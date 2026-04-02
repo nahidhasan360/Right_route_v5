@@ -1,9 +1,8 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../../../core/constants/api_config/api_config.dart';
 
 class RegisterApiService {
-  static const String baseUrl = "http://10.10.7.19:8000";
-
   Future<Map<String, dynamic>> register({
     required String emailToken,
     required String password,
@@ -11,7 +10,7 @@ class RegisterApiService {
     bool termsAgreed = true,
   }) async {
     try {
-      final url = Uri.parse('$baseUrl/auth/register/');
+      final url = Uri.parse(ApiConfig.fullRegisterUrl);
 
       print('═══════════════════════════════════════════════════');
       print('🚀 REGISTER API CALL STARTED');

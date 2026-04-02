@@ -95,7 +95,7 @@ class AppRoutes {
 
   // =============  edit - confirm - start route section ================
   static const String editConfirmStartYourRoute = "/EditConfirmStartYourRoute";
-  static const String liveNavigationScreen = "/LiveNavigationScreen";
+  static const String driveRouteMap = "/driveRouteMap";
 
   // static const String teamManager ="/TeamManager";
 
@@ -152,7 +152,7 @@ class AppRoutes {
       page: () => EditConfirmStartYourRoute(),
       binding: EditConfirmRouteBinding(),
     ),
-    GetPage(name: liveNavigationScreen, page: () => DriveRouteMap()),
+    GetPage(name: driveRouteMap, page: () => DriveRouteMap()),
     // accounts all screen route
     GetPage(name: contactSupport, page: () => ContactSupport()),
     GetPage(name: changeEmail, page: () => ChangeEmail()),

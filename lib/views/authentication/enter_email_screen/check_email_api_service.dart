@@ -1,12 +1,11 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../../../../core/constants/api_config/api_config.dart';
 
 class CheckEmailApiService {
-  static const String baseUrl = "http://10.10.7.19:8000";
-
   Future<Map<String, dynamic>> checkEmail(String email) async {
     try {
-      final url = Uri.parse('$baseUrl/auth/check-email/');
+      final url = Uri.parse(ApiConfig.fullCheckEmailUrl);
 
       // 🔵 API Request Debug
       print('═══════════════════════════════════════════════════');

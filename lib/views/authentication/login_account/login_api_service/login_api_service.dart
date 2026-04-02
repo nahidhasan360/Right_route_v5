@@ -1,13 +1,12 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../../../core/constants/services/auth_service.dart';
+import '../../../../core/constants/api_config/api_config.dart';
 
 /// ═══════════════════════════════════════════════════════════
 /// LoginApiService - All Login Related API Calls
 /// ═══════════════════════════════════════════════════════════
 class LoginApiService {
-  static const String baseUrl = 'http://10.10.7.19:8000';
-
   // ═══════════════════════════════════════════════════════════
   // 🔐 LOGIN API - FIXED TYPE SAFETY
   // ═══════════════════════════════════════════════════════════
@@ -16,7 +15,7 @@ class LoginApiService {
     required String password,
   }) async {
     try {
-      final url = Uri.parse('$baseUrl/auth/login/');
+      final url = Uri.parse(ApiConfig.fullLoginUrl);
 
       print('');
       print('═══════════════════════════════════════════════════');
@@ -67,8 +66,8 @@ class LoginApiService {
         return {
           'success': true,
           'data': {
-            'access_token': data['access_token']?.toString() ?? '',
-            'refresh_token': data['refresh_token']?.toString() ?? '',
+            'access_token': data['access_token']?.toString() ?? data['accessToken']?.toString() ?? data['token']?.toString() ?? '',
+            'refresh_token': data['refresh_token']?.toString() ?? data['refreshToken']?.toString() ?? '',
             'mail': data['mail']?.toString() ?? data['email']?.toString() ?? '',
             'name': data['name']?.toString() ?? '',
             'id': data['id']?.toString() ?? '',
@@ -109,7 +108,7 @@ class LoginApiService {
     required String email,
   }) async {
     try {
-      final url = Uri.parse('$baseUrl/auth/request-otp/');
+      final url = Uri.parse(ApiConfig.fullRequestOtpUrl);
 
       print('');
       print('═══════════════════════════════════════════════════');
@@ -222,7 +221,7 @@ class LoginApiService {
     required String otp,
   }) async {
     try {
-      final url = Uri.parse('$baseUrl/auth/verify-otp/');
+      final url = Uri.parse(ApiConfig.fullVerifyOtpUrl);
 
       print('');
       print('═══════════════════════════════════════════════════');
