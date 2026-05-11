@@ -3,10 +3,10 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:right_routes/core/routes/all_routes.dart';
 import 'package:right_routes/utils/colors.dart';
 import 'package:right_routes/views/authentication/login_account/reusable_enter_email-screen.dart';
-import '../../../global_widget/custom_troggle_button.dart';
+import '../../../global_widgets/custom_troggle_button.dart';
 import '../../../utils/assets_manager.dart';
 import 'package:get/get.dart';
-import 'login-controller.dart';
+import 'login_controller.dart';
 
 /// ═══════════════════════════════════════════════════════════
 /// LoginAccount - Screen with Updated Controller Integration

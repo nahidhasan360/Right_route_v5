@@ -23,6 +23,12 @@
 <string>This app needs speech recognition for voice directions</string>
 
 
+<key>NSMicrophoneUsageDescription</key>
+<string>Voice input for route directions</string>
+<key>NSCameraUsageDescription</key>
+<string>Capture permit documents</string>
+<key>NSPhotoLibraryUsageDescription</key>
+<string>Access photos for permits</string>
 
 
 

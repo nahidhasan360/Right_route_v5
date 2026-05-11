@@ -1045,6 +1045,7 @@ class TeamManager extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFF0B1129),
       resizeToAvoidBottomInset: false,
       body: Container(
         width: double.infinity,
@@ -1111,7 +1112,7 @@ class TeamManager extends StatelessWidget {
                         GestureDetector(
                           onTap: () {
                             final navController = Get.find<NavController>();
-                            navController.saveCurrentNavbarRoute();
+                            // navController.saveCurrentNavbarRoute();
                             Get.offAllNamed(AppRoutes.accountScreen);
                           },
                           child: Text(
@@ -1136,7 +1137,7 @@ class TeamManager extends StatelessWidget {
           ),
         ),
       ),
-      bottomNavigationBar: CustomNavbar(),
+      bottomNavigationBar: const CustomNavbar(),
     );
   }
 

@@ -167,7 +167,7 @@ class ChooseYourPlan extends StatelessWidget {
                             ButtonReusable(
                               text: 'SUBSCRIBE',
                               onPressed: () {
-                                Get.offAllNamed(AppRoutes.homeNewRoutes);
+                                Get.offAllNamed(AppRoutes.homeScreen);
                               },
                               width: 250,
                               height: 55,
@@ -265,7 +265,6 @@ Widget _planTile({
         // borderRadius: BorderRadius.circular(10.r),
         border: Border.all(width: 1, color: AppColors.medGray),
       ),
-
       child: Row(
         children: [
           /// LEFT SIDE CIRCLE (CHECK)
@@ -274,9 +273,8 @@ Widget _planTile({
             height: 24,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: selected
-                  ? Border.all(color: Colors.white, width: 2)
-                  : null,
+              border:
+                  selected ? Border.all(color: Colors.white, width: 2) : null,
               color: selected ? AppColors.checkBoxColor : Colors.grey.shade500,
             ),
             child: selected
@@ -317,12 +315,10 @@ Widget _planTile({
                   letterSpacing: 1,
                 ),
               ),
-
               if (badge != null)
                 Container(
                   margin: EdgeInsets.only(top: 6),
                   padding: EdgeInsets.symmetric(horizontal: 9),
-
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(5),

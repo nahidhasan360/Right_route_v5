@@ -352,6 +352,7 @@ class HistoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFF0B1129),
       body: Container(
         width: double.infinity,
         height: double.infinity,
@@ -525,7 +526,7 @@ class HistoryScreen extends StatelessWidget {
           ),
         ),
       ),
-      bottomNavigationBar: CustomNavbar(),
+      bottomNavigationBar: const CustomNavbar(),
     );
   }
 

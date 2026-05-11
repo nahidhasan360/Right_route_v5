@@ -254,7 +254,6 @@ class AccountScreen extends StatelessWidget {
             ),
           ],
         ),
-
         RRRightArrowTile(
           title: "My Route History",
           onTap: () {
@@ -511,7 +510,8 @@ class AccountScreen extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         child: Row(
                           children: [
                             Icon(
@@ -525,7 +525,8 @@ class AccountScreen extends StatelessWidget {
                                 Get.back(); // Close dialog
                               },
                               style: TextButton.styleFrom(
-                                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 4),
                                 minimumSize: Size(0, 0),
                               ),
                               child: Text(
@@ -645,7 +646,7 @@ class AccountScreen extends StatelessWidget {
     return Center(
       child: GestureDetector(
         onTap: () {
-          Get.toNamed(AppRoutes.homeNewRoutes);
+          Get.toNamed(AppRoutes.homeScreen);
         },
         child: Container(
           width: double.infinity,

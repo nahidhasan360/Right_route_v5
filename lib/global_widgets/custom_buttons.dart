@@ -10,7 +10,7 @@ class CustomButton extends StatelessWidget {
   final Color? textColor;
   final double? fontSize;
   final double? borderRadius;
-  final Icon? icon; // <-- Only Icon is enough
+  final Icon? icon;
 
   const CustomButton({
     Key? key,
@@ -21,61 +21,53 @@ class CustomButton extends StatelessWidget {
     this.fontSize,
     this.backgroundColor = AppColors.orange,
     this.textColor = Colors.white,
-    this.borderRadius = 10, this.icon,
+    this.borderRadius = 10,
+    this.icon,
   }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onPressed,
-      child:
-      button(),
-    );
-  }
-}
-
-class button extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Container(
-          width: 234,
-          height: 58,
-          padding: const EdgeInsets.all(10),
-          decoration: ShapeDecoration(
-            color: const Color(0xFFF58842),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            spacing: 10,
-            children: [
-
-
-
-
-
-              Text(
-                'GET STARTED',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontFamily: 'League Gothic',
-                  fontWeight: FontWeight.w400,
-                  height: 1.17,
-                  letterSpacing: 2,
-                ),
-              ),
-            ],
+      child: Container(
+        // ✅ FIX: CustomButton-এর সব parameter এখন actually use হচ্ছে
+        width: width ?? double.infinity,
+        height: height ?? 58,
+        padding: const EdgeInsets.all(10),
+        decoration: ShapeDecoration(
+          color: backgroundColor ?? AppColors.orange,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(borderRadius ?? 10),
           ),
         ),
-      ],
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            if (icon != null) ...[
+              icon!,
+              const SizedBox(width: 8),
+            ],
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: textColor ?? Colors.white,
+                    fontSize: fontSize ?? 24,
+                    fontFamily: 'League Gothic',
+                    fontWeight: FontWeight.w400,
+                    height: 1.17,
+                    letterSpacing: 2,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

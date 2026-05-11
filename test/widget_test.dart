@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:right_routes/core/routes/all_routes.dart';
 import 'package:right_routes/main.dart';
 
 void main() {
@@ -7,12 +9,14 @@ void main() {
     // Build our app with splash screen route
     await tester.pumpWidget(
       const MyApp(
-        initialRoute: '/splash', // 👈 Any valid route
+        initialRoute: AppRoutes.splashScreen, // valid route
       ),
     );
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
 
     // Verify app builds without errors
-    expect(find.byType(MaterialApp), findsOneWidget);
+    expect(find.byType(GetMaterialApp), findsOneWidget);
   });
 }
 

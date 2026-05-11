@@ -5,7 +5,7 @@ import 'package:right_routes/core/routes/all_routes.dart';
 import 'package:right_routes/global_widgets/custom_buttons.dart';
 import 'package:right_routes/utils/colors.dart';
 import '../../../utils/assets_manager.dart';
-import '../login_account/login-controller.dart';
+import '../login_account/login_controller.dart';
 import '../login_account/login_binding.dart';
 import '../login_account/reusable_enter_email-screen.dart';
 

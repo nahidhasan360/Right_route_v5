@@ -37,13 +37,13 @@ Future<void> main() async {
   if (isLoggedIn && token != null && token.isNotEmpty) {
     //  User has valid token - Auto login to Home
     print('✅ Valid token found - Auto login to Home');
-    print('🏠 Navigating to: ${AppRoutes.homeNewRoutes}');
-    initialRoute = AppRoutes.homeNewRoutes;
+    print('🏠 Navigating to: ${AppRoutes.homeScreen}');
+    initialRoute = AppRoutes.homeScreen;
   } else {
     // ❌ No valid token - Go to login
     print('❌ No valid token - Going to login');
     print('🔐 Navigating to: ${AppRoutes.enterEmailScreen}');
-    initialRoute = AppRoutes.splashScreen;
+    initialRoute = AppRoutes.homeScreen;
   }
 
   print('═══════════════════════════════════════════════════');
@@ -69,7 +69,12 @@ class MyApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             useMaterial3: true,
-            colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+            // ✅ Dark navy — prevents white flash on any screen
+            scaffoldBackgroundColor: const Color(0xFF0B1129),
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: Colors.deepPurple,
+              brightness: Brightness.dark,
+            ),
             appBarTheme: const AppBarTheme(
               systemOverlayStyle: SystemUiOverlayStyle(
                 statusBarColor: Colors.transparent,

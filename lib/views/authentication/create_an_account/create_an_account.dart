@@ -5,7 +5,7 @@ import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
 import 'package:right_routes/core/routes/all_routes.dart';
 import 'package:right_routes/utils/colors.dart';
-import '../../../global_widget/custom_troggle_button.dart';
+import '../../../global_widgets/custom_troggle_button.dart';
 import '../../../utils/assets_manager.dart';
 import 'create_password_controller.dart';
 
@@ -519,56 +519,4 @@ class CreateAnAccount extends StatelessWidget {
       ),
     );
   }
-}
-//```
-//
-//**Location:** `lib/views/authentication/create_an_account/create_an_account.dart`
-//
-//---
-//
-//## **📁 File Structure:**
-//```
-//lib/
-//├── services/
-//│   └── auth_service.dart
-//│
-//└── views/
-//└── authentication/
-//├── enter_email_screen/
-//│   ├── check_email_api_service.dart
-//│   ├── enter_email_controller.dart
-//│   └── enter_email_screen.dart
-//│
-//└── create_an_account/
-//├── register_api_service.dart       ✅ NEW
-//├── create_password_controller.dart  ✅ UPDATED
-//└── create_an_account.dart          ✅ UPDATED
-//```
-//
-//---
-//
-//## **🔄 Complete Flow:**
-//```
-//1. User enters email in EnterEmailScreen
-//↓
-//2. Check Email API call
-//↓
-//3. Get Response: { email_token, EMAIL, action: "REGISTER" }
-//↓
-//4. Save to AuthService (email_token, email)
-//↓
-//5. Navigate to CreateAnAccount with arguments
-//↓
-//6. CreateAnAccount gets email & token from arguments
-//↓
-//7. User creates password
-//↓
-//8. User clicks "AGREE & CONTINUE"
-//↓
-//9. Register API call with email, password, email_token
-//↓
-//10. Get Response: { access_token, refresh_token, user }
-//↓
-//11. Save to AuthService (all user data + tokens)
-//↓
-//12. Navigate to Individual/Team screen
+}

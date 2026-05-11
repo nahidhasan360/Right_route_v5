@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 class AppColors {
-
   static const Color orange = Color(0xffF58842);
   static const Color purple = Color(0xff9DACF5);
   static const Color white = Color(0xffFFFFFF);
@@ -13,6 +12,4 @@ class AppColors {
   static const Color checkBoxColor = Color(0xff4260F5);
   static const Color progressbarColor = Color(0xFFFFC700);
   static const Color editEmailColor = Color(0xff9DACF5);
-
-
 }

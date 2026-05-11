@@ -21,11 +21,14 @@ dependencies:
   local_auth: ^2.3.0
 
   # Voice & Speech
+
   speech_to_text: ^7.3.0
   google_speech: ^3.0.0
   avatar_glow: ^3.0.1
   flutter_tts: ^4.2.0
   maplibre_gl: ^0.25.0
+
+
 
   # Location & GPS
   geolocator: ^11.0.0
