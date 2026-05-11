@@ -370,7 +370,7 @@ class _DriveRouteMapState extends State<DriveRouteMap> with SingleTickerProvider
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _btn('Back', () => Get.back()),
-                _btn('', () {}), // Empty button as seen in screenshot
+                _btn('Offline Map', () {}), // Empty button as seen in screenshot
                 _btn('Recenter', _recenter),
                 _btn('Cancel', () => Get.back()), // Cancel navigation
               ],
