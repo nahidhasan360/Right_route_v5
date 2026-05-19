@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import '../../../core/constants/services/auth_service.dart';
-import '../../../core/routes/all_routes.dart';
+import 'package:right_routes/core/routes/all_routes.dart';
 import 'change_email_service.dart'; // 👈 Same folder এ আছে তাই relative import
 
 class ChangeEmailController extends GetxController {

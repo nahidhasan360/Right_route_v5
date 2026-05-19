@@ -7,8 +7,8 @@ import 'package:get/get.dart';
 import 'package:right_routes/global_widgets/custom_navbar.dart';
 import 'package:right_routes/utils/assets_manager.dart';
 import 'package:right_routes/utils/colors.dart';
-
 import 'permit_selection_controller.dart';
+
 
 // ─── Color constants ──────────────────────────────────────────────────────────
 class _C {
@@ -73,7 +73,7 @@ class PermitSelectionScreen extends StatelessWidget {
 
                         // ── Title ─────────────────────────────────────────
                         Text(
-                          'ADD PERMIT 1',
+                          'ADD PERMIT SEGMENT',
                           style: TextStyle(
                             color        : Colors.white,
                             fontSize     : 32.sp,
@@ -87,19 +87,16 @@ class PermitSelectionScreen extends StatelessWidget {
 
                         SizedBox(height: 22.h),
 
-                        // ── Group 1: Inputs ───────────────────────────────
+                        // ── Group 1: Waypoints (RESTORED) ──────────────────
                         _GroupBox(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const _FieldLabel(label: 'Starting Point'),
                               SizedBox(height: 7.h),
-
-                              // Starting point field — icon opens MAP dialog
-                              // for current location (auto-fill + manual pick)
                               _InputField(
                                 controller: ctrl.startingPointController,
-                                hint      : 'Keep or edit your current location',
+                                hint      : 'Enter starting waypoint',
                                 icon      : Icons.my_location_rounded,
                                 onIconTap : ctrl.onStartLocationIconTap,
                               ),
@@ -107,12 +104,9 @@ class PermitSelectionScreen extends StatelessWidget {
                               SizedBox(height: 14.h),
                               const _FieldLabel(label: 'Ending Point'),
                               SizedBox(height: 7.h),
-
-                              // Ending point field — icon opens MAP dialog
-                              // for manual end-point selection
                               _InputField(
                                 controller: ctrl.endingPointController,
-                                hint      : 'Enter permit end point',
+                                hint      : 'Enter ending waypoint',
                                 icon      : Icons.pin_drop_rounded,
                                 onIconTap : ctrl.onEndLocationIconTap,
                               ),
@@ -120,154 +114,159 @@ class PermitSelectionScreen extends StatelessWidget {
                           ),
                         ),
 
-                        SizedBox(height: 18.h),
+                        SizedBox(height: 24.h),
 
-                        // ── Group 2: Document & Input Options ─────────────
-                        _GroupBox(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'DOCUMENT & INPUT OPTIONS',
-                                style: TextStyle(
-                                  color        : Colors.white,
-                                  fontSize     : 17.sp,
-                                  fontFamily   : 'League Gothic',
-                                  fontWeight   : FontWeight.w400,
-                                  letterSpacing: 1.8,
-                                  height       : 1.0,
-                                ),
-                              ),
-                              SizedBox(height: 14.h),
+                        // ── Section Title for Permits ─────────────────────
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'SELECT PERMIT TYPE',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18.sp,
+                              fontFamily: 'League Gothic',
+                              fontWeight: FontWeight.w400,
+                              letterSpacing: 1.8,
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: 12.h),
 
-                              // ── 4 icon buttons ────────────────────────
-                              LayoutBuilder(
-                                builder: (_, constraints) {
-                                  final btnSize =
-                                      (constraints.maxWidth - (3 * 10.w)) / 4;
-                                  return Row(
-                                    children: [
-                                      _OrangeIconBtn(
-                                        icon : Icons.upload_file_rounded,
-                                        size : btnSize,
-                                        onTap: ctrl.onDocumentTap,
-                                      ),
-                                      SizedBox(width: 10.w),
-                                      _OrangeIconBtn(
-                                        icon : Icons.edit_rounded,
-                                        size : btnSize,
-                                        onTap: ctrl.onEditTap,
-                                      ),
-                                      SizedBox(width: 10.w),
-                                      _OrangeIconBtn(
-                                        icon : Icons.mic_rounded,
-                                        size : btnSize,
-                                        onTap: ctrl.onMicTap,
-                                      ),
-                                      SizedBox(width: 10.w),
-                                      _OrangeIconBtn(
-                                        icon : Icons.camera_alt_rounded,
-                                        size : btnSize,
-                                        onTap: ctrl.onCameraTap,
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-
-                              // ── PDF picked indicator ──────────────────
-                              Obx(() {
-                                if (ctrl.pickedPdfName.value.isEmpty) {
-                                  return const SizedBox.shrink();
-                                }
-                                return Padding(
-                                  padding: EdgeInsets.only(top: 10.h),
+                        // ── List of Permits ──────────────────────────────
+                        Obx(() => Column(
+                          children: ctrl.permits.map((permit) {
+                            final isSelected = ctrl.selectedPermitTitle.value == permit['title'];
+                            return Padding(
+                              padding: EdgeInsets.only(bottom: 12.h),
+                              child: GestureDetector(
+                                onTap: () => ctrl.selectedPermitTitle.value = permit['title'] ?? '',
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 16.w,
+                                    vertical: 16.h,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isSelected 
+                                        ? AppColors.orange.withOpacity(0.1)
+                                        : const Color(0xFF162040).withOpacity(0.6),
+                                    borderRadius: BorderRadius.circular(12.r),
+                                    border: Border.all(
+                                      color: isSelected ? AppColors.orange : const Color(0xFF2A3F6A),
+                                      width: 1.2,
+                                    ),
+                                  ),
                                   child: Row(
                                     children: [
-                                      const Icon(
-                                        Icons.picture_as_pdf_rounded,
-                                        color: _C.orange,
-                                        size : 16,
+                                      Container(
+                                        width: 40.w,
+                                        height: 40.h,
+                                        decoration: BoxDecoration(
+                                          color: isSelected 
+                                              ? AppColors.orange 
+                                              : AppColors.orange.withOpacity(0.15),
+                                          borderRadius: BorderRadius.circular(10.r),
+                                        ),
+                                        child: Icon(
+                                          Icons.description_rounded,
+                                          color: isSelected ? Colors.white : AppColors.orange,
+                                          size: 20.sp,
+                                        ),
                                       ),
-                                      SizedBox(width: 6.w),
+                                      SizedBox(width: 14.w),
                                       Expanded(
-                                        child: Text(
-                                          ctrl.pickedPdfName.value,
-                                          style: const TextStyle(
-                                            color     : _C.labelColor,
-                                            fontSize  : 12,
-                                            fontFamily: 'Lato',
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              permit['title'] ?? '',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 16.sp,
+                                                fontFamily: 'Lato',
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            SizedBox(height: 4.h),
+                                            Text(
+                                              permit['id'] ?? '',
+                                              style: TextStyle(
+                                                color: Colors.white.withOpacity(0.5),
+                                                fontSize: 12.sp,
+                                                fontFamily: 'Lato',
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                );
-                              }),
-
-                              // ── Camera image indicator ────────────────
-                              Obx(() {
-                                if (ctrl.pickedImagePath.value.isEmpty) {
-                                  return const SizedBox.shrink();
-                                }
-                                return Padding(
-                                  padding: EdgeInsets.only(top: 10.h),
-                                  child: const Row(
-                                    children: [
-                                      Icon(Icons.image_rounded,
-                                          color: _C.orange, size: 16),
-                                      SizedBox(width: 6),
-                                      Text(
-                                        'Photo captured ✓',
-                                        style: TextStyle(
-                                          color     : _C.labelColor,
-                                          fontSize  : 12,
-                                          fontFamily: 'Lato',
+                                      if (isSelected)
+                                        Icon(
+                                          Icons.check_circle_rounded,
+                                          color: AppColors.orange,
+                                          size: 24.sp,
+                                        )
+                                      else
+                                        Icon(
+                                          Icons.circle_outlined,
+                                          color: Colors.white.withOpacity(0.2),
+                                          size: 24.sp,
                                         ),
-                                      ),
                                     ],
                                   ),
-                                );
-                              }),
-                            ],
-                          ),
-                        ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        )),
 
-                        SizedBox(height: 28.h),
+                        SizedBox(height: 32.h),
 
                         // ── PROCESS button ────────────────────────────────
-                        GestureDetector(
-                          onTap: ctrl.onProcess,
-                          child: Container(
-                            width     : double.infinity,
-                            height    : 56.h,
-                            decoration: BoxDecoration(
-                              color       : _C.orange,
-                              borderRadius: BorderRadius.circular(10.r),
-                              boxShadow   : [
-                                BoxShadow(
-                                  color     : _C.orange.withOpacity(0.38),
-                                  blurRadius: 16,
-                                  offset    : const Offset(0, 5),
-                                ),
-                              ],
-                            ),
-                            child: Center(
-                              child: Text(
-                                'PROCESS',
-                                style: TextStyle(
-                                  color        : Colors.white,
-                                  fontSize     : 24.sp,
-                                  fontFamily   : 'League Gothic',
-                                  fontWeight   : FontWeight.w400,
-                                  letterSpacing: 3.0,
-                                  height       : 1.0,
+                        Obx(() {
+                          final canProcess = ctrl.selectedPermitTitle.value.isNotEmpty &&
+                              ctrl.startingPointController.text.isNotEmpty &&
+                              ctrl.endingPointController.text.isNotEmpty;
+                          
+                          return GestureDetector(
+                            onTap: canProcess ? () {
+                              debugPrint("👆 [UI] PermitSelectionScreen PROCESS tapped!");
+                              final start = ctrl.startingPointController.text;
+                              final end = ctrl.endingPointController.text;
+                              final title = ctrl.selectedPermitTitle.value;
+                              debugPrint("📦 [PermitSelectionScreen] Navigating back with: $start to $end ($title)");
+                              Get.back(result: "$start to $end ($title)");
+                            } : () {
+                               debugPrint("❌ [PermitSelectionScreen] PROCESS tapped but required fields missing!");
+                               Get.snackbar(
+                                 'Required Fields',
+                                 'Please fill waypoints and select a permit.',
+                                 backgroundColor: Colors.redAccent,
+                                 colorText: Colors.white,
+                               );
+                            },
+                            child: Container(
+                              width     : 373.w,
+                              height    : 56.h,
+                              decoration: BoxDecoration(
+                                color       : canProcess ? _C.orange : _C.orange.withOpacity(0.4),
+                                borderRadius: BorderRadius.circular(10.r),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'PROCESS',
+                                  style: TextStyle(
+                                    color        : Colors.white,
+                                    fontSize     : 24.sp,
+                                    fontFamily   : 'League Gothic',
+                                    fontWeight   : FontWeight.w400,
+                                    letterSpacing: 3.0,
+                                    height       : 1.0,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
+                          );
+                        }),
 
                         SizedBox(height: 100.h),
                       ],

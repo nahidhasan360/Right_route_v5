@@ -692,6 +692,9 @@ import 'package:http/http.dart' as http;
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'package:right_routes/core/constants/services/auth_service.dart';
+import 'package:right_routes/views/home/home_api_constant/home_api_constant.dart';
+
 /// Controller for the Confirm & Edit Your Route screen.
 class ConfirmRouteController extends GetxController {
   // ─────────────────────────────────────────────────────────────
@@ -729,6 +732,10 @@ class ConfirmRouteController extends GetxController {
   final TextEditingController routeNameController = TextEditingController();
 
   LatLng currentLocation = const LatLng(43.5460, -96.7313);
+  
+  String? currentRouteId;
+  String? currentPermitId;
+  final RxList<int?> waypointIds = <int?>[].obs;
 
   // ─────────────────────────────────────────────────────────────
   // PRIVATE MAP STATE
@@ -804,41 +811,136 @@ class ConfirmRouteController extends GetxController {
         return null;
       }
 
-      void _appendWaypoint(String label, LatLng? coord) {
-        waypoints.add(label);
-        waypointControllers.add(TextEditingController(text: label));
-        _waypointSelectedStates.add(false);
-        _waypointPositions.add(coord ??
-            LatLng(
-              currentLocation.latitude + _waypointPositions.length * 0.01,
-              currentLocation.longitude + _waypointPositions.length * 0.01,
-            ));
-      }
+      final routeId = args['routeId']?.toString();
+      final permitId = args['permitId']?.toString();
+      
+      if (routeId != null && permitId != null) {
+        // Fetch data from API if we have the IDs
+        fetchPermitDetails(routeId, permitId);
+      } else {
+        // Fallback to static arguments if no IDs provided
+        final startLabel = (startLocation?.isNotEmpty == true)
+            ? startLocation!
+            : 'Your current location';
+        _appendWaypoint(startLabel, _coordFor(startLabel));
 
-      final startLabel = (startLocation?.isNotEmpty == true)
-          ? startLocation!
-          : 'Your current location';
-      _appendWaypoint(startLabel, _coordFor(startLabel));
+        for (final seg in routeSegments) {
+          if (seg.isNotEmpty) _appendWaypoint(seg, _coordFor(seg));
+        }
 
-      for (final seg in routeSegments) {
-        if (seg.isNotEmpty) _appendWaypoint(seg, _coordFor(seg));
-      }
+        if (endLocation?.isNotEmpty == true) {
+          _appendWaypoint(endLocation!, _coordFor(endLocation!));
+        }
 
-      if (endLocation?.isNotEmpty == true) {
-        _appendWaypoint(endLocation!, _coordFor(endLocation!));
-      }
+        if (permitType?.isNotEmpty == true) {
+          routeNameController.text = permitType!;
+        }
 
-      if (permitType?.isNotEmpty == true) {
-        routeNameController.text = permitType!;
-      }
-
-      if (_waypointPositions.isNotEmpty) {
-        currentLocation = _waypointPositions.first;
-        _mapCenter = _waypointPositions.first;
+        if (_waypointPositions.isNotEmpty) {
+          currentLocation = _waypointPositions.first;
+          _mapCenter = _waypointPositions.first;
+        }
       }
     } catch (e) {
       debugPrint('ConfirmRouteController init error: $e');
       _setDefaultWaypoints();
+    }
+  }
+
+  void _appendWaypoint(String label, LatLng? coord, [int? id]) {
+    waypoints.add(label);
+    waypointControllers.add(TextEditingController(text: label));
+    _waypointSelectedStates.add(false);
+    waypointIds.add(id);
+    _waypointPositions.add(coord ??
+        LatLng(
+          currentLocation.latitude + _waypointPositions.length * 0.01,
+          currentLocation.longitude + _waypointPositions.length * 0.01,
+        ));
+  }
+
+  // ─────────────────────────────────────────────────────────────
+  // API INTEGRATION
+  // ─────────────────────────────────────────────────────────────
+  Future<void> fetchPermitDetails(String routeId, String permitId) async {
+    try {
+      currentRouteId = routeId;
+      currentPermitId = permitId;
+      isRouteLoading.value = true;
+      final token = await AuthService.getAccessToken();
+      final url = Uri.parse('${HomeApiConstant.baseUrl}/navigation/route/$routeId/permit/$permitId/');
+      debugPrint("🌐 [FetchPermit] Target URL: $url");
+      
+      final response = await http.get(url, headers: {
+        if (token != null) 'Authorization': 'Bearer $token',
+      });
+      
+      debugPrint("✅ [FetchPermit] Response Status: ${response.statusCode}");
+      debugPrint("📄 [FetchPermit] Response Body: ${response.body}");
+      
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        
+        final startName = data['start_location_name'] ?? '';
+        final endName = data['end_location_name'] ?? '';
+        final startLatStr = data['start_latitude']?.toString();
+        final startLngStr = data['start_longitude']?.toString();
+        final endLatStr = data['end_latitude']?.toString();
+        final endLngStr = data['end_longitude']?.toString();
+        
+        final startLat = startLatStr != null ? double.tryParse(startLatStr) : null;
+        final startLng = startLngStr != null ? double.tryParse(startLngStr) : null;
+        final endLat = endLatStr != null ? double.tryParse(endLatStr) : null;
+        final endLng = endLngStr != null ? double.tryParse(endLngStr) : null;
+        
+        // Use permit name if available, otherwise fallback
+        if (data['permit_type'] != null) {
+          routeNameController.text = data['permit_type'].toString();
+        }
+        
+        waypoints.clear();
+        _clearWaypointControllers();
+        _waypointPositions.clear();
+        _waypointSelectedStates.clear();
+        waypointIds.clear();
+        
+        if (startName.isNotEmpty && startLat != null && startLng != null) {
+          _appendWaypoint(startName, LatLng(startLat, startLng), data['start_waypoint_id']);
+        }
+        
+        // Load dynamic waypoints if any exist
+        if (data['waypoints'] != null && data['waypoints'] is List) {
+          for (var wp in data['waypoints']) {
+             final wpLat = double.tryParse(wp['latitude']?.toString() ?? '');
+             final wpLng = double.tryParse(wp['longitude']?.toString() ?? '');
+             if (wpLat != null && wpLng != null) {
+               _appendWaypoint(wp['name'] ?? 'Waypoint', LatLng(wpLat, wpLng), wp['id']);
+             }
+          }
+        }
+        
+        if (endName.isNotEmpty && endLat != null && endLng != null) {
+          _appendWaypoint(endName, LatLng(endLat, endLng), data['end_waypoint_id']);
+        }
+        
+        if (_waypointPositions.isNotEmpty) {
+           currentLocation = _waypointPositions.first;
+           _mapCenter = _waypointPositions.first;
+        }
+        
+        waypoints.refresh();
+        
+        // If map is already ready, refresh it
+        if (isMapReady.value && mapController != null) {
+          await _refreshMap();
+        }
+      } else {
+        Get.snackbar("Error", "Failed to fetch permit data", backgroundColor: Colors.redAccent, colorText: Colors.white);
+      }
+    } catch (e) {
+      debugPrint("❌ [FetchPermit] Error: $e");
+    } finally {
+      isRouteLoading.value = false;
     }
   }
 
@@ -1217,14 +1319,41 @@ class ConfirmRouteController extends GetxController {
     isAddingPinMode.value = !isAddingPinMode.value;
   }
 
-  // NEW: Add pin at specific coordinates
+  // NEW: Add pin at specific coordinates with API Call
   Future<void> _addPinAtLocation(LatLng point) async {
-    final address = await _reverseGeocode(point.latitude, point.longitude);
-    waypoints.add(address);
-    waypointControllers.add(TextEditingController(text: address));
-    _waypointPositions.add(point);
-    _waypointSelectedStates.add(false);
-    await _refreshMap();
+    try {
+      final address = await _reverseGeocode(point.latitude, point.longitude);
+      int? newId;
+
+      if (currentRouteId != null && currentPermitId != null) {
+        final token = await AuthService.getAccessToken();
+        final url = Uri.parse('${HomeApiConstant.baseUrl}/navigation/route/$currentRouteId/permit/$currentPermitId/add-waypoint/');
+        
+        final request = http.MultipartRequest('POST', url);
+        if (token != null) request.headers['Authorization'] = 'Bearer $token';
+        
+        request.fields['latitude'] = point.latitude.toString();
+        request.fields['longitude'] = point.longitude.toString();
+        request.fields['name'] = address;
+        
+        final response = await request.send();
+        if (response.statusCode == 201 || response.statusCode == 200) {
+          final respStr = await response.stream.bytesToString();
+          final data = json.decode(respStr);
+          if (data['data'] != null && data['data']['id'] != null) {
+            newId = data['data']['id'];
+          }
+          Get.snackbar('Success', 'Waypoint added to server', backgroundColor: Colors.green, colorText: Colors.white);
+        } else {
+          Get.snackbar('Error', 'Failed to add waypoint to server', backgroundColor: Colors.redAccent, colorText: Colors.white);
+        }
+      }
+
+      _appendWaypoint(address, point, newId);
+      await _refreshMap();
+    } catch (e) {
+      debugPrint("❌ Add waypoint error: $e");
+    }
   }
 
   // Kept for backward compatibility
@@ -1232,7 +1361,7 @@ class ConfirmRouteController extends GetxController {
     toggleAddPinMode();
   }
 
-  // FIXED: Crash during delete pin
+  // FIXED: Delete pin with API call
   Future<void> deleteSelectedMapPin() async {
     final idx = selectedWaypointIndex.value;
     if (idx == -1) {
@@ -1246,7 +1375,23 @@ class ConfirmRouteController extends GetxController {
       return;
     }
 
-    // Safely remove and dispose
+    // Call DELETE API if we have an ID
+    final wId = waypointIds[idx];
+    if (wId != null && currentRouteId != null && currentPermitId != null) {
+      final token = await AuthService.getAccessToken();
+      final url = Uri.parse('${HomeApiConstant.baseUrl}/navigation/route/$currentRouteId/permit/$currentPermitId/remove-waypoint/$wId/');
+      
+      final response = await http.delete(url, headers: {
+        if (token != null) 'Authorization': 'Bearer $token',
+      });
+      
+      if (response.statusCode != 200 && response.statusCode != 204) {
+        Get.snackbar('Error', 'Failed to delete waypoint on server', backgroundColor: Colors.redAccent, colorText: Colors.white);
+        return;
+      }
+    }
+
+    // Safely remove locally
     waypoints.removeAt(idx);
     final controllerToDispose = waypointControllers[idx];
     waypointControllers.removeAt(idx);
@@ -1254,6 +1399,8 @@ class ConfirmRouteController extends GetxController {
 
     _waypointPositions.removeAt(idx);
     _waypointSelectedStates.removeAt(idx);
+    waypointIds.removeAt(idx);
+    
     selectedWaypointIndex.value = -1;
     await _refreshMap();
   }
@@ -1261,15 +1408,41 @@ class ConfirmRouteController extends GetxController {
   void deleteSelectedWaypoint() => deleteSelectedMapPin();
 
   Future<void> updateRoute() async {
+    // API UPDATE for selected waypoint
+    final idx = selectedWaypointIndex.value;
+    if (idx != -1 && currentRouteId != null && currentPermitId != null) {
+      final wId = waypointIds[idx];
+      if (wId != null) {
+        final token = await AuthService.getAccessToken();
+        final url = Uri.parse('${HomeApiConstant.baseUrl}/navigation/route/$currentRouteId/permit/$currentPermitId/update-waypoint/$wId/');
+        
+        final point = _waypointPositions[idx];
+        final name = waypointControllers[idx].text;
+        
+        final request = http.MultipartRequest('PATCH', url);
+        if (token != null) request.headers['Authorization'] = 'Bearer $token';
+        
+        request.fields['latitude'] = point.latitude.toString();
+        request.fields['longitude'] = point.longitude.toString();
+        request.fields['name'] = name;
+        
+        final response = await request.send();
+        if (response.statusCode == 200 || response.statusCode == 201) {
+          Get.snackbar('Success', 'Waypoint updated on server', backgroundColor: Colors.green, colorText: Colors.white);
+        } else {
+          Get.snackbar('Error', 'Failed to update waypoint on server', backgroundColor: Colors.redAccent, colorText: Colors.white);
+        }
+      } else {
+        Get.snackbar('Local Update', 'Waypoint updated locally (not yet saved to server)', backgroundColor: Colors.orange, colorText: Colors.white);
+      }
+    }
+
+    // Refresh UI texts
     for (int i = 0; i < waypointControllers.length; i++) {
       if (i < waypoints.length) waypoints[i] = waypointControllers[i].text;
     }
     waypoints.refresh();
     await _refreshMap();
-    Get.snackbar('Route updated', 'Your route has been refreshed',
-        backgroundColor: Colors.green,
-        colorText: Colors.white,
-        duration: const Duration(seconds: 2));
   }
 
   void selectWaypoint(int index) {

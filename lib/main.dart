@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'core/constants/services/auth_service.dart';
-import 'core/routes/all_routes.dart';
+import 'package:right_routes/core/routes/all_routes.dart';
 
 Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(

@@ -187,7 +187,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
-import '../core/routes/all_routes.dart';
+import 'package:right_routes/core/routes/all_routes.dart';
 
 class CustomNavbar extends StatefulWidget {
   const CustomNavbar({super.key});

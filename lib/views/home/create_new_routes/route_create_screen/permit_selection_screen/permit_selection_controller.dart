@@ -29,6 +29,17 @@ class PermitSelectionController extends GetxController {
   final endingPointController   = TextEditingController();
 
   // ─── Observables ──────────────────────────────────────────────────────────
+  final RxList<Map<String, String>> permits = <Map<String, String>>[
+    {'title': 'I-5 North Bound', 'id': 'PRM-001'},
+    {'title': 'I-5 South Bound', 'id': 'PRM-002'},
+    {'title': 'Route 99 East', 'id': 'PRM-003'},
+    {'title': 'Route 99 West', 'id': 'PRM-004'},
+    {'title': 'Downtown Delivery Loop', 'id': 'PRM-005'},
+    {'title': 'Warehouse District Bypass', 'id': 'PRM-006'},
+  ].obs;
+
+  final RxString selectedPermitTitle = ''.obs;
+
   final RxString pickedPdfName   = ''.obs;
   final RxString pickedImagePath = ''.obs;
   final RxBool   isListening     = false.obs;

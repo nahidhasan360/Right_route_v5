@@ -341,7 +341,7 @@
 //                         border: Border.all(
 //                           color: AppColors.white,
 //                           width: 1.5,
-//                         ),
+//                           ),
 //                         borderRadius: BorderRadius.circular(4.r),
 //                       ),
 //                       child: Icon(
@@ -520,7 +520,7 @@
 //     );
 //   }
 // }
-
+//
 
 
 
@@ -535,7 +535,10 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:right_routes/global_widgets/custom_navbar.dart';
 import 'package:right_routes/utils/assets_manager.dart';
 import 'package:right_routes/utils/colors.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:right_routes/core/routes/all_routes.dart';
 import 'preview_screen/preview_screen.dart';
+
 
 // ─── Models ───────────────────────────────────────────────────────────────────
 class PermitSegmentModel {
@@ -580,19 +583,11 @@ class PermitListController extends GetxController {
   // ✅ Delete permit by id — list থেকে সম্পূর্ণ remove হবে
   void deletePermit(String permitId) {
     permits.removeWhere((p) => p.id == permitId);
-
-    // ✅ বাকি permit গুলোর title sequential রাখা — PERMIT 1, PERMIT 2 ...
-    for (int i = 0; i < permits.length; i++) {
-      // title immutable হওয়ায় নতুন করে assign করা যাবে না,
-      // তাই PermitModel-এ RxString title রাখলে ভালো হয়
-      // কিন্তু বিদ্যমান কোড অনুযায়ী এখানে re-number করা হচ্ছে না
-      // (title already set হয়ে গেছে — add এর সময়)
-    }
   }
 
-  void addSegment(String permitId) {
+  void addSegment(String permitId, String routeName) {
     final permit = permits.firstWhereOrNull((p) => p.id == permitId);
-    permit?.segments.add(PermitSegmentModel(route: 'New Stop'));
+    permit?.segments.add(PermitSegmentModel(route: routeName));
   }
 
   void onViewPermit(String permitId) {
@@ -647,7 +642,7 @@ class PermitListScreen extends StatelessWidget {
           ),
         ),
         child: Container(
-          color: _bg.withOpacity(0.87),
+          color: _bg.withValues(alpha: 0.87),
           child: SizedBox.expand(
             child: CustomScrollView(
               physics: const BouncingScrollPhysics(),
@@ -677,8 +672,15 @@ class PermitListScreen extends StatelessWidget {
                                 permit: permit,
                                 onViewPermit: () =>
                                     _ctrl.onViewPermit(permit.id),
-                                onAddSegment: () =>
-                                    _ctrl.addSegment(permit.id),
+                                 onAddSegment: () async {
+                                  // ✅ Navigate to selection screen and wait for result
+                                  final result = await Get.toNamed(
+                                    AppRoutes.permitSelectionScreen,
+                                  );
+                                  if (result != null && result is String) {
+                                    _ctrl.addSegment(permit.id, result);
+                                  }
+                                },
                                 // ✅ delete callback পাঠানো হচ্ছে
                                 onDelete: () => _ctrl.deletePermit(permit.id),
                               );
@@ -742,7 +744,7 @@ class _AppHeader extends StatelessWidget {
           'Manage your route permits and add new ones as\nneeded.',
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: AppColors.white.withOpacity(0.68),
+            color: AppColors.white.withValues(alpha: 0.68),
             fontSize: 13.sp,
             fontFamily: 'Lato',
             fontWeight: FontWeight.w400,
@@ -786,122 +788,108 @@ class _PermitBlock extends StatelessWidget {
                 width: 1.2,
               ),
             ),
-            padding: EdgeInsets.fromLTRB(14.w, 14.h, 14.w, 14.h),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Stack(
               children: [
-                // ── Title row — icon + title + ✅ X button
-                Row(
-                  children: [
-                    // Orange document icon
-                    Container(
-                      width: 36.w,
-                      height: 36.h,
-                      decoration: BoxDecoration(
-                        color: AppColors.orange,
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      child: Icon(
-                        Icons.description_rounded,
-                        color: AppColors.white,
-                        size: 19.sp,
-                      ),
-                    ),
-
-                    SizedBox(width: 10.w),
-
-                    // Permit title
-                    Text(
-                      permit.title,
-                      style: TextStyle(
-                        color: AppColors.white,
-                        fontSize: 16.sp,
-                        fontFamily: 'League Gothic',
-                        fontWeight: FontWeight.w400,
-                        letterSpacing: 1.5,
-                      ),
-                    ),
-
-                    SizedBox(width: 10.w),
-
-                    // ✅ X (Delete) Button — screenshot-এর মতো gray circle + white X
-                    GestureDetector(
-                      onTap: onDelete,
-                      child: Container(
-                        width: 28.w,
-                        height: 28.h,
-                        decoration: BoxDecoration(
-                          // ✅ Gray circular background — screenshot match
-                          color: const Color(0xFF6B6B7B),
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.30),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(14.w, 14.h, 14.w, 14.h),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // ── Title row — icon + title
+                      Row(
+                        children: [
+                          // Orange document icon
+                          Container(
+                            width: 36.w,
+                            height: 36.h,
+                            decoration: BoxDecoration(
+                              color: AppColors.orange,
+                              borderRadius: BorderRadius.circular(8.r),
                             ),
-                          ],
-                        ),
-                        child: Center(
-                          child: Icon(
-                            Icons.close,
-                            color: AppColors.white,
-                            size: 15.sp,
+                            child: Icon(
+                              Icons.description_rounded,
+                              color: AppColors.white,
+                              size: 19.sp,
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
 
-                    // ✅ Spacer — X কে right side-এ push করে না,
-                    // screenshot-এ title-এর পাশেই আছে X icon
-                    // তাই এখানে Spacer নেই — title এর ঠিক পাশে বসবে
-                  ],
-                ),
+                          SizedBox(width: 10.w),
 
-                SizedBox(height: 12.h),
-
-                // ── Segment rows
-                Obx(
-                      () => Column(
-                    children: permit.segments
-                        .map((seg) => _SegmentInputRow(segment: seg))
-                        .toList(),
-                  ),
-                ),
-
-                SizedBox(height: 10.h),
-
-                // ── VIEW PERMIT button
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: GestureDetector(
-                    onTap: onViewPermit,
-                    child: Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 20.w,
-                        vertical: 10.h,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.orange,
-                        borderRadius: BorderRadius.circular(7.r),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.orange.withOpacity(0.35),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
+                          // Permit title
+                          Text(
+                            permit.title,
+                            style: TextStyle(
+                              color: AppColors.white,
+                              fontSize: 16.sp,
+                              fontFamily: 'League Gothic',
+                              fontWeight: FontWeight.w400,
+                              letterSpacing: 1.5,
+                            ),
                           ),
                         ],
                       ),
-                      child: Text(
-                        'VIEW PERMIT',
-                        style: TextStyle(
-                          color: AppColors.white,
-                          fontSize: 13.sp,
-                          fontFamily: 'Lato',
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.8,
+
+                      SizedBox(height: 12.h),
+
+                      // ── Segment rows
+                      Obx(
+                        () => Column(
+                          children: permit.segments
+                              .map((seg) => _SegmentInputRow(segment: seg))
+                              .toList(),
                         ),
                       ),
+
+                      SizedBox(height: 10.h),
+
+                      // ── VIEW PERMIT button
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: GestureDetector(
+                          onTap: onViewPermit,
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 20.w,
+                              vertical: 10.h,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.orange,
+                              borderRadius: BorderRadius.circular(7.r),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppColors.orange.withValues(alpha: 0.35),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: Text(
+                              'VIEW PERMIT',
+                              style: TextStyle(
+                                color: AppColors.white,
+                                fontSize: 13.sp,
+                                fontFamily: 'Lato',
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // ✅ Positioned Close Button — absolute right alignment
+                Positioned(
+                  top: 10.h,
+                  right: 10.w,
+                  child: GestureDetector(
+                    onTap: onDelete,
+                    child: SvgPicture.asset(
+                      'assets/icons/Close-X-Circle.svg',
+                      width: 24.w,
+                      height: 24.h,
                     ),
                   ),
                 ),
@@ -942,12 +930,12 @@ class _PermitBlock extends StatelessWidget {
                       width: 16.w,
                       height: 1,
                       margin: EdgeInsets.symmetric(horizontal: 6.w),
-                      color: AppColors.white.withOpacity(0.40),
+                      color: AppColors.white.withValues(alpha: 0.40),
                     ),
                     Text(
                       'ADD PERMIT SEGMENT.',
                       style: TextStyle(
-                        color: AppColors.white.withOpacity(0.80),
+                        color: AppColors.white.withValues(alpha: 0.80),
                         fontSize: 11.sp,
                         fontFamily: 'Lato',
                         fontWeight: FontWeight.w600,
@@ -991,7 +979,7 @@ class _SegmentInputRow extends StatelessWidget {
             width: 28.w,
             height: 28.h,
             decoration: BoxDecoration(
-              color: AppColors.orange.withOpacity(0.12),
+              color: AppColors.orange.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(6.r),
             ),
             child: Icon(
@@ -1048,7 +1036,7 @@ class _ActionButtons extends StatelessWidget {
                 borderRadius: BorderRadius.circular(9.r),
                 boxShadow: [
                   BoxShadow(
-                    color: green.withOpacity(0.40),
+                    color: green.withValues(alpha: 0.40),
                     blurRadius: 14,
                     offset: const Offset(0, 4),
                   ),
@@ -1083,7 +1071,7 @@ class _ActionButtons extends StatelessWidget {
                 borderRadius: BorderRadius.circular(9.r),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.orange.withOpacity(0.40),
+                    color: AppColors.orange.withValues(alpha: 0.40),
                     blurRadius: 14,
                     offset: const Offset(0, 4),
                   ),

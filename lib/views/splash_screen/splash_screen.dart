@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:get/get_core/src/get_main.dart';
 
-import '../../core/routes/all_routes.dart';
+import 'package:right_routes/core/routes/all_routes.dart';
 import '../../utils/assets_manager.dart';
 
 class SplashScreen extends StatefulWidget {

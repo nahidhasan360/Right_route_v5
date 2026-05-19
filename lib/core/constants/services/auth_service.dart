@@ -179,9 +179,6 @@ class AuthService {
       print('❌ Failed to update email in AuthService');
     }
 
-    print('═══════════════════════════════════════════════════');
-    print('');
-
     return result;
   }
 

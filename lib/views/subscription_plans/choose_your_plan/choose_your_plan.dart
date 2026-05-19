@@ -3,7 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:right_routes/utils/colors.dart';
 
-import '../../../core/routes/all_routes.dart';
+import 'package:right_routes/core/routes/all_routes.dart';
 import '../../../global_widgets/button_reusable_short_width.dart';
 import '../../../utils/assets_manager.dart';
 
